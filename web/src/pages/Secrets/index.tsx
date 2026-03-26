@@ -98,15 +98,17 @@ export function Secrets({ secrets, loading, lang, t, createSecret, deleteSecret 
                 <td style={{ color: "var(--muted)", fontSize: "0.85rem" }}>
                   {new Date(secret.createdAt).toLocaleString(lang === "zh" ? "zh-CN" : "en-US")}
                 </td>
-                <td className="actions">
-                  <button
-                    className="ghost"
-                    style={{ color: "var(--danger)" }}
-                    disabled={loading}
-                    onClick={() => void deleteSecret(secret.id)}
-                  >
-                    {t("actionDelete")}
-                  </button>
+                <td>
+                  <div className="actions">
+                    <button
+                      className="ghost"
+                      style={{ color: "var(--danger)" }}
+                      disabled={loading}
+                      onClick={() => void deleteSecret(secret.id)}
+                    >
+                      {t("actionDelete")}
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}

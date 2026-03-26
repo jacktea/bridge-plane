@@ -79,22 +79,24 @@ export function Dashboard({
                   <td style={{ fontFamily: "monospace" }}>
                     {connection.target.host}:{connection.target.port}
                   </td>
-                  <td className="actions">
-                    {!isActive(connection.status) ? (
-                      <button disabled={loading} onClick={() => void startConnection(connection.id)}>
-                        {t("actionStart")}
+                  <td>
+                    <div className="actions">
+                      {!isActive(connection.status) ? (
+                        <button disabled={loading} onClick={() => void startConnection(connection.id)}>
+                          {t("actionStart")}
+                        </button>
+                      ) : (
+                        <button className="secondary" disabled={loading} onClick={() => void stopConnection(connection.id)}>
+                          {t("actionStop")}
+                        </button>
+                      )}
+                      <button className="ghost" disabled={loading} onClick={() => void editConnection(connection.id)}>
+                        {t("actionEdit")}
                       </button>
-                    ) : (
-                      <button className="secondary" disabled={loading} onClick={() => void stopConnection(connection.id)}>
-                        {t("actionStop")}
+                      <button className="ghost" style={{ color: "var(--danger)" }} disabled={loading} onClick={() => void deleteConnection(connection.id)}>
+                        {t("actionDelete")}
                       </button>
-                    )}
-                    <button className="ghost" disabled={loading} onClick={() => void editConnection(connection.id)}>
-                      {t("actionEdit")}
-                    </button>
-                    <button className="ghost" style={{ color: "var(--danger)" }} disabled={loading} onClick={() => void deleteConnection(connection.id)}>
-                      {t("actionDelete")}
-                    </button>
+                    </div>
                   </td>
                 </tr>
               );
