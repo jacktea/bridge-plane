@@ -1,0 +1,26 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dbgw-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dbgw-agent
+  template:
+    metadata:
+      labels:
+        app: dbgw-agent
+    spec:
+      containers:
+        - name: agent
+          image: dbgw-agent:latest
+          env:
+            - name: DBGW_CONTROL_PLANE_URL
+              value: "http://dbgw-server"
+            - name: DBGW_AGENT_BOOTSTRAP_TOKEN
+              value: "agent-bootstrap-token"
+            - name: DBGW_AGENT_NAME
+              value: "k8s-agent"
+            - name: DBGW_AGENT_VERSION
+              value: "0.1.0"
