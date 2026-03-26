@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jacktea/db-gateway/internal/store"
+	"github.com/jacktea/bridge-plane/internal/store"
 )
 
 func TestNewBackendSelectsByMode(t *testing.T) {

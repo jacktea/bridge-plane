@@ -21,6 +21,8 @@ type ServerConfig struct {
 	AgentOfflineAfter   time.Duration `mapstructure:"agent_offline_after"`
 	ServerWaitTimeout   time.Duration `mapstructure:"server_wait_timeout"`
 	WebDir              string        `mapstructure:"web_dir"`
+	StoreBackend        string        `mapstructure:"store_backend"`
+	SQLitePath          string        `mapstructure:"sqlite_path"`
 }
 
 type AgentConfig struct {
@@ -36,7 +38,7 @@ type AgentConfig struct {
 }
 
 func LoadServerConfig() (ServerConfig, error) {
-	v := newConfigViper("server", "DBGW_SERVER_CONFIG_FILE")
+	v := newConfigViper("server", "BRIDGEPLANE_SERVER_CONFIG_FILE", "DBGW_SERVER_CONFIG_FILE")
 	setServerDefaults(v)
 	bindServerEnv(v)
 	if err := readConfigFile(v); err != nil {
@@ -54,12 +56,14 @@ func LoadServerConfig() (ServerConfig, error) {
 		AgentOfflineAfter:   v.GetDuration("agent_offline_after"),
 		ServerWaitTimeout:   v.GetDuration("server_wait_timeout"),
 		WebDir:              v.GetString("web_dir"),
+		StoreBackend:        v.GetString("store_backend"),
+		SQLitePath:          strings.TrimSpace(v.GetString("sqlite_path")),
 	}
 	return cfg, validateServerConfig(cfg)
 }
 
 func LoadAgentConfig() (AgentConfig, error) {
-	v := newConfigViper("agent", "DBGW_AGENT_CONFIG_FILE")
+	v := newConfigViper("agent", "BRIDGEPLANE_AGENT_CONFIG_FILE", "DBGW_AGENT_CONFIG_FILE")
 	setAgentDefaults(v)
 	bindAgentEnv(v)
 	if err := readConfigFile(v); err != nil {
@@ -80,42 +84,45 @@ func LoadAgentConfig() (AgentConfig, error) {
 	return cfg, validateAgentConfig(cfg)
 }
 
-func newConfigViper(configName, configEnv string) *viper.Viper {
+func newConfigViper(configName string, configEnvNames ...string) *viper.Viper {
 	v := viper.New()
 	v.SetConfigName(configName)
 	v.AddConfigPath(".")
 	v.AddConfigPath("./config")
+	v.AddConfigPath("/etc/bridge-plane")
 	v.AddConfigPath("/etc/db-gateway")
 
-	if explicitFile := strings.TrimSpace(os.Getenv(configEnv)); explicitFile != "" {
+	if explicitFile := firstNonEmptyEnv(configEnvNames...); explicitFile != "" {
 		v.SetConfigFile(explicitFile)
 	}
 	return v
 }
 
 func bindServerEnv(v *viper.Viper) {
-	mustBindEnv(v, "listen_addr", "DBGW_SERVER_ADDR")
-	mustBindEnv(v, "jwt_secret", "DBGW_JWT_SECRET")
-	mustBindEnv(v, "user_token_ttl", "DBGW_USER_TOKEN_TTL")
-	mustBindEnv(v, "agent_token_ttl", "DBGW_AGENT_TOKEN_TTL")
-	mustBindEnv(v, "agent_bootstrap_token", "DBGW_AGENT_BOOTSTRAP_TOKEN")
-	mustBindEnv(v, "admin_username", "DBGW_ADMIN_USERNAME")
-	mustBindEnv(v, "admin_password", "DBGW_ADMIN_PASSWORD")
-	mustBindEnv(v, "agent_offline_after", "DBGW_AGENT_OFFLINE_AFTER")
-	mustBindEnv(v, "server_wait_timeout", "DBGW_SERVER_WAIT_TIMEOUT")
-	mustBindEnv(v, "web_dir", "DBGW_WEB_DIR")
+	mustBindEnv(v, "listen_addr", "BRIDGEPLANE_SERVER_ADDR", "DBGW_SERVER_ADDR")
+	mustBindEnv(v, "jwt_secret", "BRIDGEPLANE_JWT_SECRET", "DBGW_JWT_SECRET")
+	mustBindEnv(v, "user_token_ttl", "BRIDGEPLANE_USER_TOKEN_TTL", "DBGW_USER_TOKEN_TTL")
+	mustBindEnv(v, "agent_token_ttl", "BRIDGEPLANE_AGENT_TOKEN_TTL", "DBGW_AGENT_TOKEN_TTL")
+	mustBindEnv(v, "agent_bootstrap_token", "BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN", "DBGW_AGENT_BOOTSTRAP_TOKEN")
+	mustBindEnv(v, "admin_username", "BRIDGEPLANE_ADMIN_USERNAME", "DBGW_ADMIN_USERNAME")
+	mustBindEnv(v, "admin_password", "BRIDGEPLANE_ADMIN_PASSWORD", "DBGW_ADMIN_PASSWORD")
+	mustBindEnv(v, "agent_offline_after", "BRIDGEPLANE_AGENT_OFFLINE_AFTER", "DBGW_AGENT_OFFLINE_AFTER")
+	mustBindEnv(v, "server_wait_timeout", "BRIDGEPLANE_SERVER_WAIT_TIMEOUT", "DBGW_SERVER_WAIT_TIMEOUT")
+	mustBindEnv(v, "web_dir", "BRIDGEPLANE_WEB_DIR", "DBGW_WEB_DIR")
+	mustBindEnv(v, "store_backend", "BRIDGEPLANE_SERVER_STORE_BACKEND")
+	mustBindEnv(v, "sqlite_path", "BRIDGEPLANE_SERVER_SQLITE_PATH")
 }
 
 func bindAgentEnv(v *viper.Viper) {
-	mustBindEnv(v, "id", "DBGW_AGENT_ID")
-	mustBindEnv(v, "name", "DBGW_AGENT_NAME")
-	mustBindEnv(v, "version", "DBGW_AGENT_VERSION")
-	mustBindEnv(v, "control_plane_url", "DBGW_CONTROL_PLANE_URL")
-	mustBindEnv(v, "advertise_addr", "DBGW_AGENT_ADVERTISE_ADDR")
-	mustBindEnv(v, "bind_addr", "DBGW_AGENT_BIND_ADDR")
-	mustBindEnv(v, "bootstrap_token", "DBGW_AGENT_BOOTSTRAP_TOKEN")
-	mustBindEnv(v, "heartbeat_interval", "DBGW_AGENT_HEARTBEAT_INTERVAL")
-	mustBindEnv(v, "poll_interval", "DBGW_AGENT_POLL_INTERVAL")
+	mustBindEnv(v, "id", "BRIDGEPLANE_AGENT_ID", "DBGW_AGENT_ID")
+	mustBindEnv(v, "name", "BRIDGEPLANE_AGENT_NAME", "DBGW_AGENT_NAME")
+	mustBindEnv(v, "version", "BRIDGEPLANE_AGENT_VERSION", "DBGW_AGENT_VERSION")
+	mustBindEnv(v, "control_plane_url", "BRIDGEPLANE_CONTROL_PLANE_URL", "DBGW_CONTROL_PLANE_URL")
+	mustBindEnv(v, "advertise_addr", "BRIDGEPLANE_AGENT_ADVERTISE_ADDR", "DBGW_AGENT_ADVERTISE_ADDR")
+	mustBindEnv(v, "bind_addr", "BRIDGEPLANE_AGENT_BIND_ADDR", "DBGW_AGENT_BIND_ADDR")
+	mustBindEnv(v, "bootstrap_token", "BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN", "DBGW_AGENT_BOOTSTRAP_TOKEN")
+	mustBindEnv(v, "heartbeat_interval", "BRIDGEPLANE_AGENT_HEARTBEAT_INTERVAL", "DBGW_AGENT_HEARTBEAT_INTERVAL")
+	mustBindEnv(v, "poll_interval", "BRIDGEPLANE_AGENT_POLL_INTERVAL", "DBGW_AGENT_POLL_INTERVAL")
 }
 
 func mustBindEnv(v *viper.Viper, key string, envNames ...string) {
@@ -123,6 +130,15 @@ func mustBindEnv(v *viper.Viper, key string, envNames ...string) {
 	if err := v.BindEnv(args...); err != nil {
 		panic(fmt.Errorf("bind env %s: %w", key, err))
 	}
+}
+
+func firstNonEmptyEnv(envNames ...string) string {
+	for _, envName := range envNames {
+		if value := strings.TrimSpace(os.Getenv(envName)); value != "" {
+			return value
+		}
+	}
+	return ""
 }
 
 func readConfigFile(v *viper.Viper) error {
@@ -147,6 +163,8 @@ func setServerDefaults(v *viper.Viper) {
 	v.SetDefault("agent_offline_after", "30s")
 	v.SetDefault("server_wait_timeout", "12s")
 	v.SetDefault("web_dir", "web/dist")
+	v.SetDefault("store_backend", "memory")
+	v.SetDefault("sqlite_path", "")
 }
 
 func setAgentDefaults(v *viper.Viper) {
@@ -165,6 +183,15 @@ func validateServerConfig(cfg ServerConfig) error {
 	}
 	if strings.TrimSpace(cfg.AgentBootstrapToken) == "" {
 		return errors.New("agent_bootstrap_token is required")
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.StoreBackend)) {
+	case "", "memory":
+	case "sqlite":
+		if strings.TrimSpace(cfg.SQLitePath) == "" {
+			return errors.New("sqlite_path is required when store_backend=sqlite")
+		}
+	default:
+		return fmt.Errorf("unsupported store_backend %q", cfg.StoreBackend)
 	}
 	return nil
 }

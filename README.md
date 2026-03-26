@@ -1,11 +1,11 @@
-# DB Gateway
+# BridgePlane
 
-一个企业级 DB Gateway 平台，提供 Control Plane、分布式 Agent、SSH Bastion / 直连两种数据面转发方式，以及 Web UI、RBAC 和审计日志。当前版本面向通用 TCP 服务代理，而不再局限于数据库访问。
+BridgePlane 是一个企业级桥接控制平面，提供 Control Plane、分布式 Agent、SSH Bastion / 直连两种数据面转发方式，以及 Web UI、RBAC 和审计日志。
 
 ## 架构
 
 ```text
-Browser -> Control Plane API -> Agent -> (SSH or Direct TCP) -> Target Service
+Browser -> BridgePlane API -> Agent -> (SSH or Direct TCP) -> Target Service
 ```
 
 系统分层：
@@ -71,6 +71,15 @@ cp config/server.yaml.example config/server.yaml
 go run ./cmd/server
 ```
 
+如果要启用 SQLite 持久化：
+
+```bash
+mkdir -p data
+BRIDGEPLANE_SERVER_STORE_BACKEND=sqlite \
+BRIDGEPLANE_SERVER_SQLITE_PATH=./data/bridgeplane.db \
+go run ./cmd/server
+```
+
 默认管理员账号：
 
 - 用户名：`admin`
@@ -79,11 +88,11 @@ go run ./cmd/server
 ### 2. 启动 Agent
 
 ```bash
-DBGW_CONTROL_PLANE_URL=http://localhost:8080 \
-DBGW_AGENT_BOOTSTRAP_TOKEN=agent-bootstrap-token \
-DBGW_AGENT_ADVERTISE_ADDR=10.0.0.15 \
-DBGW_AGENT_BIND_ADDR=0.0.0.0 \
-DBGW_AGENT_NAME=local-agent \
+BRIDGEPLANE_CONTROL_PLANE_URL=http://localhost:8080 \
+BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN=agent-bootstrap-token \
+BRIDGEPLANE_AGENT_ADVERTISE_ADDR=10.0.0.15 \
+BRIDGEPLANE_AGENT_BIND_ADDR=0.0.0.0 \
+BRIDGEPLANE_AGENT_NAME=local-agent \
 go run ./cmd/agent
 ```
 
@@ -97,11 +106,21 @@ go run ./cmd/agent
 
 说明：
 
-- `DBGW_AGENT_BIND_ADDR` 默认为 `0.0.0.0`，代理端口默认监听所有网卡
-- `DBGW_AGENT_ADVERTISE_ADDR` 用于控制台生成建议访问地址，建议配置为客户端可达的服务器地址
-- Viper 默认搜索 `./server.yaml`、`./agent.yaml`、`./config/server.yaml`、`./config/agent.yaml` 和 `/etc/db-gateway/`
-- 也支持显式指定配置文件：`DBGW_SERVER_CONFIG_FILE=/path/to/server.yaml`、`DBGW_AGENT_CONFIG_FILE=/path/to/agent.yaml`
+- `BRIDGEPLANE_AGENT_BIND_ADDR` 默认为 `0.0.0.0`，代理端口默认监听所有网卡
+- `BRIDGEPLANE_AGENT_ADVERTISE_ADDR` 用于控制台生成建议访问地址，建议配置为客户端可达的服务器地址
+- `BRIDGEPLANE_SERVER_STORE_BACKEND` 支持 `memory` 与 `sqlite`，默认 `memory`
+- `BRIDGEPLANE_SERVER_SQLITE_PATH` 仅在 `store_backend=sqlite` 时必填
+- Viper 默认优先搜索 `./server.yaml`、`./agent.yaml`、`./config/server.yaml`、`./config/agent.yaml`、`/etc/bridge-plane/`，并继续兼容 `/etc/db-gateway/`
+- 也支持显式指定配置文件：`BRIDGEPLANE_SERVER_CONFIG_FILE=/path/to/server.yaml`、`BRIDGEPLANE_AGENT_CONFIG_FILE=/path/to/agent.yaml`
 - 环境变量优先级高于配置文件，仍然可以覆盖文件中的同名配置
+- 当前版本继续兼容旧前缀 `DBGW_*` 和旧显式配置变量，下一大版本计划移除
+
+`server.yaml` 示例中的新增配置项：
+
+```yaml
+store_backend: "memory"
+sqlite_path: ""
+```
 
 ### 3. 启动 Web UI
 
@@ -149,6 +168,12 @@ npm run dev
 
 - `GET /api/audit`
 
+### Secret
+
+- `POST /api/secrets`
+- `GET /api/secrets`
+- `DELETE /api/secrets/{id}`
+
 ## 示例代理配置
 
 ### SSH 模式
@@ -163,9 +188,9 @@ npm run dev
   "jump": {
     "host": "bastion.internal",
     "port": 22,
-    "user": "dbgw",
-    "authType": "password",
-    "password": "secret"
+    "user": "bridgeplane",
+    "authType": "key",
+    "secretId": "sec_xxx"
   },
   "target": {
     "host": "10.0.0.25",
@@ -205,12 +230,24 @@ Direct 模式要求：
 - Agent 所在机器必须能直接访问目标服务
 - 不需要填写 Jump / SSH Bastion 配置
 
+SSH key 模式要求：
+
+- 先在控制台的 Secrets 页面创建 `ssh_private_key`
+- 连接配置中通过 `jump.secretId` 引用密钥
+- 不再要求用户填写 Agent 机器上的私钥文件路径
+
+SQLite 持久化说明：
+
+- `users`、`connections`、`secrets`、`agents`、`tasks`、`audit_logs` 都会落盘
+- 当前版本的 `secret` 会以明文形式保存在 SQLite 文件中，请自行保证宿主机磁盘与备份介质安全
+- Control Plane 重启后，会把 `running` / `starting` / `stopping` 连接和未完成任务统一收敛为 `error`，避免展示过期运行态
+
 连接启动后，控制台会显示两种地址：
 
 - `Bind Address`：Agent 实际监听地址
 - `Access Address`：基于 `AdvertiseAddr:<localPort>` 生成的建议访问地址
 
-如果未配置 `DBGW_AGENT_ADVERTISE_ADDR`，控制台不会猜测服务器地址，而是提示访问地址未配置。
+如果未配置 `BRIDGEPLANE_AGENT_ADVERTISE_ADDR`，控制台不会猜测服务器地址，而是提示访问地址未配置。
 
 ## Docker Compose
 
@@ -222,6 +259,7 @@ docker compose -f deploy/docker-compose.yml up --build
 
 - Compose 默认启动 `server` 和 `agent`
 - 若要让容器内的服务端直接提供 Web UI，需要先在仓库根目录执行 `cd web && npm install && npm run build`
+- 若要在 Compose 中启用 SQLite，请额外配置 `BRIDGEPLANE_SERVER_STORE_BACKEND=sqlite`、`BRIDGEPLANE_SERVER_SQLITE_PATH=/data/bridgeplane.db`，并为 `/data` 挂载持久卷
 
 ## Kubernetes
 
@@ -259,7 +297,9 @@ kubectl apply -f deploy/k8s/agent.yaml
 
 ## 限制说明
 
-- 当前版本使用内存存储，重启后不会保留数据
+- 当前版本支持 `memory` 与 `sqlite` 两种 server 存储后端，默认仍为 `memory`
 - 当前版本仅支持 `transport=tcp`；若提交 `udp` 会返回 unsupported transport
 - SSH Host Key 当前使用 `InsecureIgnoreHostKey()`，生产环境应替换为可信校验
 - 前端默认通过 Vite 开发模式运行，生产建议先构建 `web/dist`
+- `sqlite` 模式下 secret 当前为明文落盘，尚未做应用层加密
+- 当前版本默认名称、镜像名与环境变量前缀已切换到 `BridgePlane` / `bridgeplane-*` / `BRIDGEPLANE_*`，并继续兼容旧的 `dbgw` / `DBGW_*`

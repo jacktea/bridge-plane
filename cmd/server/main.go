@@ -9,16 +9,17 @@ import (
 	"syscall"
 	"time"
 
-	agentservice "github.com/jacktea/db-gateway/internal/agent"
-	"github.com/jacktea/db-gateway/internal/api"
-	"github.com/jacktea/db-gateway/internal/audit"
-	"github.com/jacktea/db-gateway/internal/auth"
-	"github.com/jacktea/db-gateway/internal/manager"
-	"github.com/jacktea/db-gateway/internal/scheduler"
-	"github.com/jacktea/db-gateway/internal/store"
-	"github.com/jacktea/db-gateway/pkg/config"
-	jwtpkg "github.com/jacktea/db-gateway/pkg/jwt"
-	"github.com/jacktea/db-gateway/pkg/logger"
+	agentservice "github.com/jacktea/bridge-plane/internal/agent"
+	"github.com/jacktea/bridge-plane/internal/api"
+	"github.com/jacktea/bridge-plane/internal/audit"
+	"github.com/jacktea/bridge-plane/internal/auth"
+	"github.com/jacktea/bridge-plane/internal/manager"
+	"github.com/jacktea/bridge-plane/internal/scheduler"
+	secretservice "github.com/jacktea/bridge-plane/internal/secret"
+	"github.com/jacktea/bridge-plane/internal/store"
+	"github.com/jacktea/bridge-plane/pkg/config"
+	jwtpkg "github.com/jacktea/bridge-plane/pkg/jwt"
+	"github.com/jacktea/bridge-plane/pkg/logger"
 )
 
 func main() {
@@ -28,19 +29,25 @@ func main() {
 	}
 	log := logger.New("server")
 
-	memStore := store.NewMemoryStore()
-	auditService := audit.NewService(memStore)
+	serverStore, err := store.OpenServerStore(cfg)
+	if err != nil {
+		log.Fatalf("open store: %v", err)
+	}
+	defer serverStore.Close()
+
+	auditService := audit.NewService(serverStore)
 	jwtManager := jwtpkg.NewManager(cfg.JWTSecret)
-	authService := auth.NewService(memStore, auditService, jwtManager, cfg.UserTokenTTL, cfg.AgentTokenTTL)
-	agentSvc := agentservice.NewService(memStore, authService)
-	connSvc := manager.NewConnectionService(memStore, auditService, agentSvc, cfg.ServerWaitTimeout)
+	authService := auth.NewService(serverStore, auditService, jwtManager, cfg.UserTokenTTL, cfg.AgentTokenTTL)
+	agentSvc := agentservice.NewService(serverStore, authService)
+	secretSvc := secretservice.NewService(serverStore, auditService)
+	connSvc := manager.NewConnectionService(serverStore, auditService, agentSvc, secretSvc, cfg.ServerWaitTimeout)
 
 	adminHash, err := auth.HashPassword(cfg.AdminPassword)
 	if err != nil {
 		log.Fatalf("hash admin password: %v", err)
 	}
-	if _, exists := memStore.GetUserByUsername(cfg.AdminUsername); !exists {
-		if err := memStore.CreateUser(store.User{
+	if _, exists := serverStore.GetUserByUsername(cfg.AdminUsername); !exists {
+		if err := serverStore.CreateUser(store.User{
 			ID:       store.NewID("usr"),
 			Username: cfg.AdminUsername,
 			Password: adminHash,
@@ -50,7 +57,7 @@ func main() {
 		}
 	}
 
-	server := api.NewServer(cfg, memStore, authService, auditService, agentSvc, connSvc, log)
+	server := api.NewServer(cfg, serverStore, authService, auditService, agentSvc, secretSvc, connSvc, log)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

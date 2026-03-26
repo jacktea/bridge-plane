@@ -14,6 +14,7 @@ type MemoryStore struct {
 	users       map[string]User
 	usersByName map[string]string
 	connections map[string]Connection
+	secrets     map[string]Secret
 	agents      map[string]Agent
 	tasks       map[string]AgentTask
 	auditLogs   []AuditLog
@@ -24,10 +25,15 @@ func NewMemoryStore() *MemoryStore {
 		users:       make(map[string]User),
 		usersByName: make(map[string]string),
 		connections: make(map[string]Connection),
+		secrets:     make(map[string]Secret),
 		agents:      make(map[string]Agent),
 		tasks:       make(map[string]AgentTask),
 		auditLogs:   make([]AuditLog, 0, 64),
 	}
+}
+
+func (s *MemoryStore) Close() error {
+	return nil
 }
 
 func NewID(prefix string) string {
@@ -127,6 +133,67 @@ func (s *MemoryStore) ListConnections() []Connection {
 	}
 	sort.Slice(connections, func(i, j int) bool { return connections[i].CreatedAt.After(connections[j].CreatedAt) })
 	return connections
+}
+
+func (s *MemoryStore) DeleteConnection(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.connections[id]; !exists {
+		return errors.New("connection not found")
+	}
+	delete(s.connections, id)
+	for taskID, task := range s.tasks {
+		if task.ConnectionID == id {
+			delete(s.tasks, taskID)
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) CreateSecret(secret Secret) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if secret.ID == "" {
+		secret.ID = NewID("sec")
+	}
+	now := time.Now().UTC()
+	secret.CreatedAt = now
+	secret.UpdatedAt = now
+	s.secrets[secret.ID] = secret
+	return nil
+}
+
+func (s *MemoryStore) GetSecret(id string) (Secret, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	secret, ok := s.secrets[id]
+	return secret, ok
+}
+
+func (s *MemoryStore) ListSecrets() []Secret {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	secrets := make([]Secret, 0, len(s.secrets))
+	for _, secret := range s.secrets {
+		secrets = append(secrets, secret)
+	}
+	sort.Slice(secrets, func(i, j int) bool { return secrets[i].CreatedAt.After(secrets[j].CreatedAt) })
+	return secrets
+}
+
+func (s *MemoryStore) DeleteSecret(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.secrets[id]; !exists {
+		return errors.New("secret not found")
+	}
+	delete(s.secrets, id)
+	return nil
 }
 
 func (s *MemoryStore) AppendAudit(entry AuditLog) {

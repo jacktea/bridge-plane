@@ -13,11 +13,11 @@ import (
 	"syscall"
 	"time"
 
-	agentservice "github.com/jacktea/db-gateway/internal/agent"
-	"github.com/jacktea/db-gateway/internal/tunnel"
-	"github.com/jacktea/db-gateway/pkg/config"
-	"github.com/jacktea/db-gateway/pkg/logger"
-	"github.com/jacktea/db-gateway/pkg/retry"
+	agentservice "github.com/jacktea/bridge-plane/internal/agent"
+	"github.com/jacktea/bridge-plane/internal/tunnel"
+	"github.com/jacktea/bridge-plane/pkg/config"
+	"github.com/jacktea/bridge-plane/pkg/logger"
+	"github.com/jacktea/bridge-plane/pkg/retry"
 )
 
 func main() {

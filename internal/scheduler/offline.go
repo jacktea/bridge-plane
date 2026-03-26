@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	agentservice "github.com/jacktea/db-gateway/internal/agent"
-	"github.com/jacktea/db-gateway/pkg/logger"
+	agentservice "github.com/jacktea/bridge-plane/internal/agent"
+	"github.com/jacktea/bridge-plane/pkg/logger"
 )
 
 type OfflineWatcher struct {

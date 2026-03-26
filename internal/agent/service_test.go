@@ -3,7 +3,7 @@ package agent
 import (
 	"testing"
 
-	"github.com/jacktea/db-gateway/internal/store"
+	"github.com/jacktea/bridge-plane/internal/store"
 )
 
 type testTokenIssuer struct{}

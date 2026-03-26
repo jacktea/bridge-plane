@@ -1,1 +1,1 @@
-{"root":["./src/i18n.ts","./src/main.tsx","./src/vite-env.d.ts"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/i18n.ts","./src/main.tsx","./src/vite-env.d.ts","./src/api/index.ts","./src/components/confirmmodal.tsx","./src/components/layout.tsx","./src/hooks/usehashroute.ts","./src/pages/agents/index.tsx","./src/pages/audit/index.tsx","./src/pages/connections/newconnection.tsx","./src/pages/dashboard/index.tsx","./src/pages/login/index.tsx","./src/pages/secrets/index.tsx","./src/types/index.ts","./src/utils/helpers.ts"],"version":"5.9.3"}

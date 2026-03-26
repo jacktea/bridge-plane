@@ -10,10 +10,10 @@ import (
 
 	xssh "golang.org/x/crypto/ssh"
 
-	"github.com/jacktea/db-gateway/internal/proxy"
-	sshservice "github.com/jacktea/db-gateway/internal/ssh"
-	"github.com/jacktea/db-gateway/internal/store"
-	"github.com/jacktea/db-gateway/pkg/retry"
+	"github.com/jacktea/bridge-plane/internal/proxy"
+	sshservice "github.com/jacktea/bridge-plane/internal/ssh"
+	"github.com/jacktea/bridge-plane/internal/store"
+	"github.com/jacktea/bridge-plane/pkg/retry"
 )
 
 type Tunnel struct {

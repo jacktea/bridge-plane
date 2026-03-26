@@ -6,12 +6,13 @@ services:
       context: ..
       dockerfile: deploy/server.Dockerfile
     environment:
-      DBGW_SERVER_ADDR: ":8080"
-      DBGW_JWT_SECRET: "change-me-in-production"
-      DBGW_AGENT_BOOTSTRAP_TOKEN: "agent-bootstrap-token"
-      DBGW_ADMIN_USERNAME: "admin"
-      DBGW_ADMIN_PASSWORD: "admin123"
-      DBGW_WEB_DIR: "/app/web/dist"
+      BRIDGEPLANE_SERVER_ADDR: ":8080"
+      BRIDGEPLANE_JWT_SECRET: "change-me-in-production"
+      BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN: "agent-bootstrap-token"
+      BRIDGEPLANE_ADMIN_USERNAME: "admin"
+      BRIDGEPLANE_ADMIN_PASSWORD: "admin123"
+      BRIDGEPLANE_WEB_DIR: "/app/web/dist"
+      BRIDGEPLANE_SERVER_STORE_BACKEND: "memory"
     ports:
       - "8080:8080"
 
@@ -22,7 +23,7 @@ services:
     depends_on:
       - server
     environment:
-      DBGW_CONTROL_PLANE_URL: "http://server:8080"
-      DBGW_AGENT_BOOTSTRAP_TOKEN: "agent-bootstrap-token"
-      DBGW_AGENT_NAME: "compose-agent"
-      DBGW_AGENT_VERSION: "0.1.0"
+      BRIDGEPLANE_CONTROL_PLANE_URL: "http://server:8080"
+      BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN: "agent-bootstrap-token"
+      BRIDGEPLANE_AGENT_NAME: "compose-agent"
+      BRIDGEPLANE_AGENT_VERSION: "0.1.0"

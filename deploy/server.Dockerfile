@@ -3,13 +3,13 @@ WORKDIR /src
 COPY go.mod ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/dbgw-server ./cmd/server
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/bridgeplane-server ./cmd/server
 
 FROM gcr.io/distroless/static-debian12
 WORKDIR /app
-COPY --from=builder /out/dbgw-server /app/dbgw-server
+COPY --from=builder /out/bridgeplane-server /app/bridgeplane-server
 COPY web/dist /app/web/dist
-ENV DBGW_SERVER_ADDR=:8080
-ENV DBGW_WEB_DIR=/app/web/dist
+ENV BRIDGEPLANE_SERVER_ADDR=:8080
+ENV BRIDGEPLANE_WEB_DIR=/app/web/dist
 EXPOSE 8080
-ENTRYPOINT ["/app/dbgw-server"]
+ENTRYPOINT ["/app/bridgeplane-server"]

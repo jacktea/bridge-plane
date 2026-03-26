@@ -7,7 +7,7 @@ import (
 
 	xssh "golang.org/x/crypto/ssh"
 
-	"github.com/jacktea/db-gateway/internal/store"
+	"github.com/jacktea/bridge-plane/internal/store"
 )
 
 func DialJump(conn store.Connection) (*xssh.Client, error) {
@@ -25,11 +25,11 @@ func ClientConfig(conn store.Connection) (*xssh.ClientConfig, error) {
 	case "password":
 		authMethod = xssh.Password(conn.Jump.Password)
 	case "key":
-		keyData, err := os.ReadFile(conn.Jump.KeyPath)
+		keyData, err := resolvePrivateKey(conn)
 		if err != nil {
-			return nil, fmt.Errorf("read key path: %w", err)
+			return nil, err
 		}
-		signer, err := xssh.ParsePrivateKey(keyData)
+		signer, err := parseSigner(keyData, conn.Jump.Passphrase)
 		if err != nil {
 			return nil, fmt.Errorf("parse private key: %w", err)
 		}
@@ -45,4 +45,22 @@ func ClientConfig(conn store.Connection) (*xssh.ClientConfig, error) {
 		HostKeyCallback: xssh.InsecureIgnoreHostKey(),
 		Timeout:         10 * time.Second,
 	}, nil
+}
+
+func resolvePrivateKey(conn store.Connection) ([]byte, error) {
+	if conn.Jump.PrivateKey != "" {
+		return []byte(conn.Jump.PrivateKey), nil
+	}
+	keyData, err := os.ReadFile(conn.Jump.KeyPath)
+	if err != nil {
+		return nil, fmt.Errorf("read key path: %w", err)
+	}
+	return keyData, nil
+}
+
+func parseSigner(keyData []byte, passphrase string) (xssh.Signer, error) {
+	if passphrase != "" {
+		return xssh.ParsePrivateKeyWithPassphrase(keyData, []byte(passphrase))
+	}
+	return xssh.ParsePrivateKey(keyData)
 }

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jacktea/db-gateway/internal/store"
+	"github.com/jacktea/bridge-plane/internal/store"
 )
 
 type APIClient struct {

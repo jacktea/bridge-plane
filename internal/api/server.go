@@ -8,33 +8,36 @@ import (
 	"path/filepath"
 	"strings"
 
-	agentservice "github.com/jacktea/db-gateway/internal/agent"
-	"github.com/jacktea/db-gateway/internal/audit"
-	"github.com/jacktea/db-gateway/internal/auth"
-	"github.com/jacktea/db-gateway/internal/manager"
-	"github.com/jacktea/db-gateway/internal/rbac"
-	"github.com/jacktea/db-gateway/internal/store"
-	"github.com/jacktea/db-gateway/pkg/config"
-	"github.com/jacktea/db-gateway/pkg/logger"
+	agentservice "github.com/jacktea/bridge-plane/internal/agent"
+	"github.com/jacktea/bridge-plane/internal/audit"
+	"github.com/jacktea/bridge-plane/internal/auth"
+	"github.com/jacktea/bridge-plane/internal/manager"
+	"github.com/jacktea/bridge-plane/internal/rbac"
+	secretservice "github.com/jacktea/bridge-plane/internal/secret"
+	"github.com/jacktea/bridge-plane/internal/store"
+	"github.com/jacktea/bridge-plane/pkg/config"
+	"github.com/jacktea/bridge-plane/pkg/logger"
 )
 
 type Server struct {
 	config     config.ServerConfig
-	store      *store.MemoryStore
+	users      store.UserStore
 	auth       *auth.Service
 	audit      *audit.Service
 	agent      *agentservice.Service
+	secret     *secretservice.Service
 	connection *manager.ConnectionService
 	logger     *logger.Logger
 }
 
-func NewServer(cfg config.ServerConfig, st *store.MemoryStore, authService *auth.Service, auditService *audit.Service, agentService *agentservice.Service, connectionService *manager.ConnectionService, log *logger.Logger) *Server {
+func NewServer(cfg config.ServerConfig, users store.UserStore, authService *auth.Service, auditService *audit.Service, agentService *agentservice.Service, secretService *secretservice.Service, connectionService *manager.ConnectionService, log *logger.Logger) *Server {
 	return &Server{
 		config:     cfg,
-		store:      st,
+		users:      users,
 		auth:       authService,
 		audit:      auditService,
 		agent:      agentService,
+		secret:     secretService,
 		connection: connectionService,
 		logger:     log,
 	}
@@ -48,6 +51,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/api/users", s.auth.Middleware(http.HandlerFunc(s.handleUsers)))
 	mux.Handle("/api/connections", s.auth.Middleware(http.HandlerFunc(s.handleConnections)))
 	mux.Handle("/api/connections/", s.auth.Middleware(http.HandlerFunc(s.handleConnectionActions)))
+	mux.Handle("/api/secrets", s.auth.Middleware(http.HandlerFunc(s.handleSecrets)))
+	mux.Handle("/api/secrets/", s.auth.Middleware(http.HandlerFunc(s.handleSecretActions)))
 	mux.HandleFunc("/api/agents/register", s.handleAgentRegister)
 	mux.Handle("/api/agents", s.auth.Middleware(http.HandlerFunc(s.handleAgents)))
 	mux.Handle("/api/agents/heartbeat", s.auth.Middleware(http.HandlerFunc(s.handleAgentHeartbeat)))
@@ -123,7 +128,7 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 		if _, ok := s.requireUserPermission(w, r, "user:list"); !ok {
 			return
 		}
-		writeJSON(w, http.StatusOK, s.store.ListUsers())
+		writeJSON(w, http.StatusOK, s.users.ListUsers())
 	case http.MethodPost:
 		identity, ok := s.requireUserPermission(w, r, "user:create")
 		if !ok {
@@ -157,7 +162,7 @@ func (s *Server) handleUsers(w http.ResponseWriter, r *http.Request) {
 			Password: hash,
 			Role:     req.Role,
 		}
-		if err := s.store.CreateUser(user); err != nil {
+		if err := s.users.CreateUser(user); err != nil {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 			return
 		}
@@ -199,6 +204,40 @@ func (s *Server) handleConnections(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleConnectionActions(w http.ResponseWriter, r *http.Request) {
 	trimmed := strings.TrimPrefix(r.URL.Path, "/api/connections/")
 	parts := strings.Split(strings.Trim(trimmed, "/"), "/")
+	if len(parts) == 1 && parts[0] != "" {
+		connectionID := parts[0]
+		switch r.Method {
+		case http.MethodPut:
+			identity, ok := s.requireUserPermission(w, r, "connection:update")
+			if !ok {
+				return
+			}
+			var conn store.Connection
+			if err := json.NewDecoder(r.Body).Decode(&conn); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+				return
+			}
+			updated, err := s.connection.Update(identity.Subject, connectionID, conn)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, updated)
+		case http.MethodDelete:
+			identity, ok := s.requireUserPermission(w, r, "connection:delete")
+			if !ok {
+				return
+			}
+			if err := s.connection.Delete(identity.Subject, connectionID); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		default:
+			methodNotAllowed(w)
+		}
+		return
+	}
 	if len(parts) != 2 {
 		http.NotFound(w, r)
 		return
@@ -239,6 +278,55 @@ func (s *Server) handleConnectionActions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, conn)
+}
+
+func (s *Server) handleSecrets(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		if _, ok := s.requireUserPermission(w, r, "secret:list"); !ok {
+			return
+		}
+		writeJSON(w, http.StatusOK, s.secret.List())
+	case http.MethodPost:
+		identity, ok := s.requireUserPermission(w, r, "secret:create")
+		if !ok {
+			return
+		}
+		var secret store.Secret
+		if err := json.NewDecoder(r.Body).Decode(&secret); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+			return
+		}
+		created, err := s.secret.Create(identity.Subject, secret)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusCreated, created)
+	default:
+		methodNotAllowed(w)
+	}
+}
+
+func (s *Server) handleSecretActions(w http.ResponseWriter, r *http.Request) {
+	secretID := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/secrets/"), "/")
+	if secretID == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodDelete {
+		methodNotAllowed(w)
+		return
+	}
+	identity, ok := s.requireUserPermission(w, r, "secret:delete")
+	if !ok {
+		return
+	}
+	if err := s.secret.Delete(identity.Subject, secretID); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) handleAgentRegister(w http.ResponseWriter, r *http.Request) {
@@ -416,7 +504,7 @@ func (s *Server) withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return

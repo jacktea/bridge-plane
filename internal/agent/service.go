@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/jacktea/db-gateway/internal/store"
+	"github.com/jacktea/bridge-plane/internal/store"
 )
 
 type TokenIssuer interface {
@@ -12,7 +12,7 @@ type TokenIssuer interface {
 }
 
 type Service struct {
-	store       *store.MemoryStore
+	store       store.AgentTaskStore
 	tokenIssuer TokenIssuer
 }
 
@@ -31,7 +31,7 @@ type TaskReport struct {
 	Error     string `json:"error"`
 }
 
-func NewService(store *store.MemoryStore, tokenIssuer TokenIssuer) *Service {
+func NewService(store store.AgentTaskStore, tokenIssuer TokenIssuer) *Service {
 	return &Service{store: store, tokenIssuer: tokenIssuer}
 }
 

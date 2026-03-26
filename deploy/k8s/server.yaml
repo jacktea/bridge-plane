@@ -1,43 +1,43 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: dbgw-server
+  name: bridgeplane-server
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: dbgw-server
+      app: bridgeplane-server
   template:
     metadata:
       labels:
-        app: dbgw-server
+        app: bridgeplane-server
     spec:
       containers:
         - name: server
-          image: dbgw-server:latest
+          image: bridgeplane-server:latest
           ports:
             - containerPort: 8080
           env:
-            - name: DBGW_SERVER_ADDR
+            - name: BRIDGEPLANE_SERVER_ADDR
               value: ":8080"
-            - name: DBGW_JWT_SECRET
+            - name: BRIDGEPLANE_JWT_SECRET
               value: "change-me-in-production"
-            - name: DBGW_AGENT_BOOTSTRAP_TOKEN
+            - name: BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN
               value: "agent-bootstrap-token"
-            - name: DBGW_ADMIN_USERNAME
+            - name: BRIDGEPLANE_ADMIN_USERNAME
               value: "admin"
-            - name: DBGW_ADMIN_PASSWORD
+            - name: BRIDGEPLANE_ADMIN_PASSWORD
               value: "admin123"
-            - name: DBGW_WEB_DIR
+            - name: BRIDGEPLANE_WEB_DIR
               value: "/app/web/dist"
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: dbgw-server
+  name: bridgeplane-server
 spec:
   selector:
-    app: dbgw-server
+    app: bridgeplane-server
   ports:
     - port: 80
       targetPort: 8080

@@ -3,14 +3,14 @@ package audit
 import (
 	"time"
 
-	"github.com/jacktea/db-gateway/internal/store"
+	"github.com/jacktea/bridge-plane/internal/store"
 )
 
 type Service struct {
-	store *store.MemoryStore
+	store store.AuditStore
 }
 
-func NewService(store *store.MemoryStore) *Service {
+func NewService(store store.AuditStore) *Service {
 	return &Service{store: store}
 }
 

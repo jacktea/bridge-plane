@@ -6,10 +6,11 @@ import (
 )
 
 const (
-	ConnectionModeSSH      = "ssh"
-	ConnectionModeDirect   = "direct"
-	ConnectionTransportTCP = "tcp"
-	DefaultAgentBindAddr   = "0.0.0.0"
+	ConnectionModeSSH       = "ssh"
+	ConnectionModeDirect    = "direct"
+	ConnectionTransportTCP  = "tcp"
+	SecretTypeSSHPrivateKey = "ssh_private_key"
+	DefaultAgentBindAddr    = "0.0.0.0"
 )
 
 type User struct {
@@ -20,12 +21,15 @@ type User struct {
 }
 
 type JumpConfig struct {
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	User     string `json:"user"`
-	AuthType string `json:"authType"`
-	Password string `json:"password,omitempty"`
-	KeyPath  string `json:"keyPath,omitempty"`
+	Host       string `json:"host"`
+	Port       int    `json:"port"`
+	User       string `json:"user"`
+	AuthType   string `json:"authType"`
+	Password   string `json:"password,omitempty"`
+	KeyPath    string `json:"keyPath,omitempty"`
+	SecretID   string `json:"secretId,omitempty"`
+	PrivateKey string `json:"privateKey,omitempty"`
+	Passphrase string `json:"passphrase,omitempty"`
 }
 
 type TargetConfig struct {
@@ -70,6 +74,22 @@ type AuditLog struct {
 	Action string    `json:"action"`
 	Target string    `json:"target"`
 	Time   time.Time `json:"time"`
+}
+
+type Secret struct {
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	Type       string    `json:"type"`
+	PrivateKey string    `json:"privateKey,omitempty"`
+	Passphrase string    `json:"passphrase,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+}
+
+func (s Secret) Redacted() Secret {
+	s.PrivateKey = ""
+	s.Passphrase = ""
+	return s
 }
 
 type Agent struct {

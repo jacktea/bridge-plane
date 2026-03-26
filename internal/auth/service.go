@@ -10,9 +10,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/jacktea/db-gateway/internal/audit"
-	"github.com/jacktea/db-gateway/internal/store"
-	jwtpkg "github.com/jacktea/db-gateway/pkg/jwt"
+	"github.com/jacktea/bridge-plane/internal/audit"
+	"github.com/jacktea/bridge-plane/internal/store"
+	jwtpkg "github.com/jacktea/bridge-plane/pkg/jwt"
 )
 
 type contextKey string
@@ -27,14 +27,14 @@ type Identity struct {
 }
 
 type Service struct {
-	store         *store.MemoryStore
+	store         store.UserStore
 	audit         *audit.Service
 	jwt           *jwtpkg.Manager
 	userTokenTTL  time.Duration
 	agentTokenTTL time.Duration
 }
 
-func NewService(store *store.MemoryStore, audit *audit.Service, jwt *jwtpkg.Manager, userTokenTTL, agentTokenTTL time.Duration) *Service {
+func NewService(store store.UserStore, audit *audit.Service, jwt *jwtpkg.Manager, userTokenTTL, agentTokenTTL time.Duration) *Service {
 	return &Service{
 		store:         store,
 		audit:         audit,

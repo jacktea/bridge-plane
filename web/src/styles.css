@@ -109,6 +109,18 @@
   color: var(--muted);
 }
 
+[data-theme='light'] .hero-content h1 {
+  background: linear-gradient(135deg, #111827 0%, #4F46E5 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+[data-theme='light'] .mode-note {
+  color: #4F46E5;
+  border-color: rgba(79, 70, 229, 0.2);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -273,9 +285,10 @@ label {
 
 /* App Layout */
 .app-shell {
-  min-height: 100vh;
+  height: 100vh;
   display: grid;
   grid-template-columns: 240px 1fr;
+  overflow: hidden;
 }
 
 .sidebar {
@@ -285,6 +298,7 @@ label {
   flex-direction: column;
   padding: 1.5rem 1rem;
   gap: 2rem;
+  overflow-y: auto;
 }
 
 .sidebar-header {
@@ -353,19 +367,35 @@ label {
 
 /* Content Area */
 .content {
+  height: 100vh;
+  overflow-y: auto;
+  background: transparent;
+  position: relative;
+}
+
+.content-body {
   padding: 2rem 3rem;
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
   max-width: 1400px;
-  margin: 0 auto;
   width: 100%;
+  margin: 0 auto;
 }
 
 .page-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  padding: 2rem 3rem 1.5rem;
+  border-bottom: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
-  align-items:flex-end;
+  align-items: flex-end;
+}
+[data-theme='light'] .page-header {
+  background: var(--bg);
 }
 
 .page-header h1 {
@@ -594,4 +624,34 @@ tbody tr:last-child td {
   .stats {
     grid-template-columns: 1fr;
   }
+}
+
+/* Modals */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  animation: fadeIn 150ms ease;
+}
+
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 1.5rem 2rem;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  max-width: 400px;
+  width: 90%;
+  animation: rise 200ms ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
