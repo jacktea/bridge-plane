@@ -1,6 +1,7 @@
 import React, { FormEvent, useEffect, useMemo, useState } from "react";
 import ReactDOM from "react-dom/client";
 import "./styles.css";
+import { translations, Language } from "./i18n";
 
 type User = {
   subject: string;
@@ -87,18 +88,48 @@ function getBindAddress(agent?: Agent) {
   return agent?.bindAddr || "0.0.0.0";
 }
 
-function getAccessAddress(agent: Agent | undefined, localPort: number) {
+function getAccessAddress(agent: Agent | undefined, localPort: number, t: (key: keyof typeof translations.en) => string) {
   if (!localPort) {
     return "-";
   }
   if (!agent?.advertiseAddr) {
-    return "Advertise address not configured";
+    return t('notConfigured');
   }
   return `${agent.advertiseAddr}:${localPort}`;
 }
 
 function App() {
   const route = useHashRoute();
+  const [lang, setLang] = useState<Language>(() => {
+    const saved = localStorage.getItem("dbgw_lang") as Language;
+    return saved || 'zh';
+  });
+  
+  const [theme, setTheme] = useState<'light'|'dark'>(() => {
+    const saved = localStorage.getItem("dbgw_theme") as 'light'|'dark';
+    return saved || 'dark';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  const t = (key: keyof typeof translations.en) => {
+    return translations[lang][key] || translations['en'][key] || key;
+  };
+
+  const toggleLang = () => {
+    const nextLang = lang === 'en' ? 'zh' : 'en';
+    setLang(nextLang);
+    localStorage.setItem("dbgw_lang", nextLang);
+  };
+
+  const toggleTheme = () => {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    setTheme(nextTheme);
+    localStorage.setItem("dbgw_theme", nextTheme);
+  };
+
   const [token, setToken] = useState<string>(() => localStorage.getItem("dbgw_token") || "");
   const [connectionMode, setConnectionMode] = useState("ssh");
   const [me, setMe] = useState<User | null>(null);
@@ -109,18 +140,15 @@ function App() {
   const [loading, setLoading] = useState(false);
 
   const authenticated = Boolean(token);
+  
   const pageTitle = useMemo(() => {
     switch (route) {
-      case "/connections/new":
-        return "Create Connection";
-      case "/agents":
-        return "Agents";
-      case "/audit":
-        return "Audit";
-      default:
-        return "Dashboard";
+      case "/connections/new": return t('newConnection');
+      case "/agents": return t('agents');
+      case "/audit": return t('audit');
+      default: return t('dashboard');
     }
-  }, [route]);
+  }, [route, lang]);
 
   useEffect(() => {
     if (!token) {
@@ -176,7 +204,7 @@ function App() {
       setToken(result.token);
       window.location.hash = "/dashboard";
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Login failed");
+      setMessage(error instanceof Error ? error.message : t('loginFailed'));
     } finally {
       setLoading(false);
     }
@@ -201,6 +229,23 @@ function App() {
       await refreshAll();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Stop failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function editConnection(id: string) {
+    alert("Edit not implemented on web console yet.");
+  }
+
+  async function deleteConnection(id: string) {
+    if (!confirm("Are you sure you want to delete this connection?")) return;
+    try {
+      setLoading(true);
+      await api(`/api/connections/${id}`, "DELETE", undefined, token);
+      await refreshAll();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Delete failed");
     } finally {
       setLoading(false);
     }
@@ -243,29 +288,36 @@ function App() {
   if (!authenticated) {
     return (
       <div className="auth-shell">
-        <div className="hero-card">
-          <p className="eyebrow">Enterprise DB Gateway</p>
-          <h1>Secure database access through audited agents, SSH bastions, or direct edge forwarding.</h1>
-          <p className="lede">
-            One control plane, distributed edge agents, unified tunnel addresses,
-            and full RBAC plus audit coverage.
-          </p>
+        <div className="auth-container">
+          <div className="hero-content">
+            <p className="eyebrow">{t('appTitle')}</p>
+            <h1>{t('heroDescription')}</h1>
+            <p className="lede">{t('heroSubtitle')}</p>
+          </div>
+          <form className="login-card" onSubmit={handleLogin}>
+            <h2>{t('signIn')}</h2>
+            <label>
+              {t('username')}
+              <input name="username" defaultValue="admin" />
+            </label>
+            <label>
+              {t('password')}
+              <input name="password" type="password" defaultValue="admin123" />
+            </label>
+            <button disabled={loading} type="submit">
+              {loading ? t('signingIn') : t('login')}
+            </button>
+            {message ? <p className="banner error">{message}</p> : null}
+            <div style={{display: 'flex', gap: '0.5rem', marginTop: '0.5rem'}}>
+              <button type="button" className="ghost" onClick={toggleLang}>
+                {lang === 'en' ? '🇨🇳 中文' : '🇺🇸 English'}
+              </button>
+              <button type="button" className="ghost" onClick={toggleTheme}>
+                {theme === 'dark' ? t('themeLight') : t('themeDark')}
+              </button>
+            </div>
+          </form>
         </div>
-        <form className="login-card" onSubmit={handleLogin}>
-          <h2>Sign In</h2>
-          <label>
-            Username
-            <input name="username" defaultValue="admin" />
-          </label>
-          <label>
-            Password
-            <input name="password" type="password" defaultValue="admin123" />
-          </label>
-          <button disabled={loading} type="submit">
-            {loading ? "Signing in..." : "Login"}
-          </button>
-          {message ? <p className="banner error">{message}</p> : null}
-        </form>
       </div>
     );
   }
@@ -273,48 +325,58 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <div>
+        <div className="sidebar-header">
           <p className="eyebrow">DB Gateway</p>
-          <h2>Control Plane</h2>
+          <h2>{t('controlPlane')}</h2>
         </div>
         <nav>
-          <a href="#/dashboard">Dashboard</a>
-          <a href="#/connections/new">New Connection</a>
-          <a href="#/agents">Agents</a>
-          <a href="#/audit">Audit</a>
+          <a href="#/dashboard" className={route === "/dashboard" ? "active" : ""}>{t('dashboard')}</a>
+          <a href="#/connections/new" className={route === "/connections/new" ? "active" : ""}>{t('newConnection')}</a>
+          <a href="#/agents" className={route === "/agents" ? "active" : ""}>{t('agents')}</a>
+          <a href="#/audit" className={route === "/audit" ? "active" : ""}>{t('audit')}</a>
         </nav>
         <div className="sidebar-footer">
-          <p>{me?.username}</p>
-          <span>{me?.role}</span>
-          <button onClick={logout}>Logout</button>
+          <div className="user-info">
+            <strong>{me?.username}</strong>
+            <span>{me?.role}</span>
+          </div>
+          <button className="ghost" onClick={logout}>{t('logout')}</button>
         </div>
       </aside>
 
       <main className="content">
         <header className="page-header">
           <div>
-            <p className="eyebrow">Operations</p>
+            <p className="eyebrow">{t('operations')}</p>
             <h1>{pageTitle}</h1>
           </div>
-          <button disabled={loading} onClick={() => void refreshAll()}>
-            Refresh
-          </button>
+          <div className="header-actions">
+            <button className="secondary" onClick={toggleTheme}>
+              {theme === 'dark' ? '☀️' : '🌙'}
+            </button>
+            <button className="secondary" onClick={toggleLang}>
+              {lang === 'en' ? '中' : 'En'}
+            </button>
+            <button className="secondary" disabled={loading} onClick={() => void refreshAll()}>
+              {t('refresh')}
+            </button>
+          </div>
         </header>
 
         {message ? <p className="banner error">{message}</p> : null}
 
         {route === "/connections/new" ? (
           <section className="panel">
-            <h3>Create a new tunnel profile</h3>
+            <h3>{t('createProfile')}</h3>
             <form className="grid-form" onSubmit={createConnection}>
               <label>
-                Name
+                {t('name')}
                 <input name="name" placeholder="finance-postgres" required />
               </label>
               <label>
-                Agent
+                {t('agent')}
                 <select name="agentId" required>
-                  <option value="">Select agent</option>
+                  <option value="">{t('selectAgent')}</option>
                   {agents.map((agent) => (
                     <option key={agent.id} value={agent.id}>
                       {agent.name} ({agent.status})
@@ -323,66 +385,66 @@ function App() {
                 </select>
               </label>
               <label>
-                Local Port
+                {t('localPort')}
                 <input name="localPort" type="number" placeholder="0 for random" defaultValue="0" />
               </label>
               <label>
-                Mode
+                {t('mode')}
                 <select name="mode" value={connectionMode} onChange={(event) => setConnectionMode(event.target.value)}>
                   <option value="ssh">ssh</option>
                   <option value="direct">direct</option>
                 </select>
               </label>
               <label>
-                DB Type
+                {t('dbType')}
                 <input name="targetType" placeholder="postgres/mysql/mssql" defaultValue="postgres" />
               </label>
               {connectionMode === "ssh" ? (
                 <>
                   <label>
-                    Jump Host
+                    {t('jumpHost')}
                     <input name="jumpHost" placeholder="bastion.internal" required />
                   </label>
                   <label>
-                    Jump Port
+                    {t('jumpPort')}
                     <input name="jumpPort" type="number" defaultValue="22" required />
                   </label>
                   <label>
-                    Jump User
+                    {t('jumpUser')}
                     <input name="jumpUser" placeholder="dbgw" required />
                   </label>
                   <label>
-                    Auth Type
+                    {t('authType')}
                     <select name="authType" defaultValue="password">
                       <option value="password">password</option>
                       <option value="key">key</option>
                     </select>
                   </label>
                   <label>
-                    Jump Password
-                    <input name="jumpPassword" type="password" placeholder="only for password auth" />
+                    {t('jumpPassword')}
+                    <input name="jumpPassword" type="password" placeholder="" />
                   </label>
                   <label>
-                    Jump Key Path
+                    {t('jumpKeyPath')}
                     <input name="jumpKeyPath" placeholder="/keys/id_rsa" />
                   </label>
                 </>
               ) : (
                 <div className="mode-note">
-                  Direct mode skips SSH bastion. The selected Agent must have direct TCP reachability to the target database.
+                  {t('directModeNote')}
                 </div>
               )}
               <label>
-                Target Host
+                {t('targetHost')}
                 <input name="targetHost" placeholder="10.0.0.15" required />
               </label>
               <label>
-                Target Port
+                {t('targetPort')}
                 <input name="targetPort" type="number" defaultValue="5432" required />
               </label>
               <div className="form-actions">
                 <button disabled={loading} type="submit">
-                  {loading ? "Saving..." : "Create Connection"}
+                  {loading ? t('saving') : t('createConnection')}
                 </button>
               </div>
             </form>
@@ -390,118 +452,133 @@ function App() {
         ) : null}
 
         {route === "/dashboard" ? (
-          <section className="panel">
+          <>
             <div className="stats">
               <article>
-                <span>Connections</span>
+                <span>{t('statsConnections')}</span>
                 <strong>{connections.length}</strong>
               </article>
               <article>
-                <span>Online Agents</span>
+                <span>{t('statsOnlineAgents')}</span>
                 <strong>{agents.filter((agent) => agent.status === "online").length}</strong>
               </article>
               <article>
-                <span>Running Tunnels</span>
+                <span>{t('statsRunningTunnels')}</span>
                 <strong>{connections.filter((connection) => connection.status === "running").length}</strong>
               </article>
             </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Agent</th>
-                  <th>Status</th>
-                  <th>Bind Address</th>
-                  <th>Access Address</th>
-                  <th>Target</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {connections.map((connection) => {
-                  const agent = getAgentByID(agents, connection.agentId);
-                  return <tr key={connection.id}>
-                    <td>
-                      {connection.name}
-                      <div className="mode-chip">{connection.mode || "ssh"}</div>
-                    </td>
-                    <td>{agent?.name || connection.agentId}</td>
-                    <td>
-                      <span className={`status ${connection.status}`}>{connection.status}</span>
-                    </td>
-                    <td>{connection.localPort ? `${getBindAddress(agent)}:${connection.localPort}` : "-"}</td>
-                    <td>{getAccessAddress(agent, connection.localPort)}</td>
-                    <td>
-                      {connection.target.host}:{connection.target.port}
-                    </td>
-                    <td className="actions">
-                      <button disabled={loading} onClick={() => void startConnection(connection.id)}>
-                        Start
-                      </button>
-                      <button className="secondary" disabled={loading} onClick={() => void stopConnection(connection.id)}>
-                        Stop
-                      </button>
-                    </td>
-                  </tr>;
-                })}
-              </tbody>
-            </table>
-          </section>
+            <section className="panel" style={{ padding: 0 }}>
+              <table style={{ margin: 0 }}>
+                <thead>
+                  <tr>
+                    <th>{t('colName')}</th>
+                    <th>{t('colAgent')}</th>
+                    <th>{t('colStatus')}</th>
+                    <th>{t('colBindAddr')}</th>
+                    <th>{t('colAccessAddr')}</th>
+                    <th>{t('colTarget')}</th>
+                    <th>{t('colAction')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {connections.map((connection) => {
+                    const agent = getAgentByID(agents, connection.agentId);
+                    const statusKey = ('status' + connection.status.charAt(0).toUpperCase() + connection.status.slice(1)) as keyof typeof translations.en;
+                    const displayStatus = t(statusKey) || connection.status;
+                    
+                    return <tr key={connection.id}>
+                      <td>
+                        <div style={{fontWeight: 600, marginBottom: '0.3rem'}}>{connection.name}</div>
+                        <div className="mode-chip">{connection.mode || "ssh"}</div>
+                      </td>
+                      <td>{agent?.name || connection.agentId}</td>
+                      <td>
+                        <span className={`status ${connection.status}`}>{displayStatus}</span>
+                      </td>
+                      <td style={{fontFamily: 'monospace'}}>{connection.localPort ? `${getBindAddress(agent)}:${connection.localPort}` : "-"}</td>
+                      <td style={{fontFamily: 'monospace'}}>{getAccessAddress(agent, connection.localPort, t)}</td>
+                      <td style={{fontFamily: 'monospace'}}>
+                        {connection.target.host}:{connection.target.port}
+                      </td>
+                      <td className="actions">
+                        {connection.status === "stopped" || connection.status === "offline" || connection.status === "error" || !connection.status ? (
+                          <button disabled={loading} onClick={() => void startConnection(connection.id)}>
+                            {t('actionStart')}
+                          </button>
+                        ) : (
+                          <button className="secondary" disabled={loading} onClick={() => void stopConnection(connection.id)}>
+                            {t('actionStop')}
+                          </button>
+                        )}
+                        <button className="ghost" disabled={loading} onClick={() => void editConnection(connection.id)}>
+                          {t('actionEdit')}
+                        </button>
+                        <button className="ghost" style={{color: 'var(--danger)'}} disabled={loading} onClick={() => void deleteConnection(connection.id)}>
+                          {t('actionDelete')}
+                        </button>
+                      </td>
+                    </tr>;
+                  })}
+                </tbody>
+              </table>
+            </section>
+          </>
         ) : null}
 
         {route === "/agents" ? (
-          <section className="panel">
-            <h3>Registered Agents</h3>
-            <table>
+          <section className="panel" style={{ padding: 0 }}>
+            <table style={{ margin: 0 }}>
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Name</th>
-                  <th>Version</th>
-                  <th>Advertise</th>
-                  <th>Bind</th>
-                  <th>Status</th>
-                  <th>Last Seen</th>
+                  <th>{t('colId')}</th>
+                  <th>{t('colName')}</th>
+                  <th>{t('colVersion')}</th>
+                  <th>{t('colAdvertise')}</th>
+                  <th>{t('colBindAddr')}</th>
+                  <th>{t('colStatus')}</th>
+                  <th>{t('colLastSeen')}</th>
                 </tr>
               </thead>
               <tbody>
-                {agents.map((agent) => (
+                {agents.map((agent) => {
+                  const statusKey = ('status' + agent.status.charAt(0).toUpperCase() + agent.status.slice(1)) as keyof typeof translations.en;
+                  const displayStatus = t(statusKey) || agent.status;
+                  return (
                   <tr key={agent.id}>
-                    <td>{agent.id}</td>
-                    <td>{agent.name}</td>
-                    <td>{agent.version}</td>
-                    <td>{agent.advertiseAddr || "Not configured"}</td>
-                    <td>{agent.bindAddr || "0.0.0.0"}</td>
+                    <td style={{fontFamily: 'monospace', fontSize: '0.8rem', color: 'var(--muted)'}}>{agent.id.slice(0, 8)}...</td>
+                    <td style={{fontWeight: 600}}>{agent.name}</td>
+                    <td style={{fontFamily: 'monospace'}}>{agent.version}</td>
+                    <td style={{fontFamily: 'monospace'}}>{agent.advertiseAddr || <span style={{color: 'var(--muted)'}}>{t('notConfigured')}</span>}</td>
+                    <td style={{fontFamily: 'monospace'}}>{agent.bindAddr || "0.0.0.0"}</td>
                     <td>
-                      <span className={`status ${agent.status}`}>{agent.status}</span>
+                      <span className={`status ${agent.status}`}>{displayStatus}</span>
                     </td>
-                    <td>{new Date(agent.lastSeen).toLocaleString()}</td>
+                    <td style={{color: 'var(--muted)', fontSize: '0.85rem'}}>{new Date(agent.lastSeen).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US')}</td>
                   </tr>
-                ))}
+                )})}
               </tbody>
             </table>
           </section>
         ) : null}
 
         {route === "/audit" ? (
-          <section className="panel">
-            <h3>Audit Trail</h3>
-            <table>
+          <section className="panel" style={{ padding: 0 }}>
+            <table style={{ margin: 0 }}>
               <thead>
                 <tr>
-                  <th>Time</th>
-                  <th>User</th>
-                  <th>Action</th>
-                  <th>Target</th>
+                  <th>{t('colTime')}</th>
+                  <th>{t('colUser')}</th>
+                  <th>{t('colAction')}</th>
+                  <th>{t('colTarget')}</th>
                 </tr>
               </thead>
               <tbody>
                 {auditLogs.map((entry, index) => (
                   <tr key={`${entry.time}-${index}`}>
-                    <td>{new Date(entry.time).toLocaleString()}</td>
-                    <td>{entry.userId}</td>
-                    <td>{entry.action}</td>
-                    <td>{entry.target}</td>
+                    <td style={{color: 'var(--muted)', fontSize: '0.85rem'}}>{new Date(entry.time).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US')}</td>
+                    <td style={{fontWeight: 600}}>{entry.userId}</td>
+                    <td><span className="mode-chip" style={{marginTop: 0}}>{entry.action}</span></td>
+                    <td style={{fontFamily: 'monospace'}}>{entry.target}</td>
                   </tr>
                 ))}
               </tbody>
