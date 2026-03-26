@@ -32,6 +32,10 @@ func New(conn store.Connection, bindAddr string) *Tunnel {
 }
 
 func (t *Tunnel) Start(ctx context.Context) (int, error) {
+	if store.NormalizeConnectionTransport(t.conn.Transport) != store.ConnectionTransportTCP {
+		return 0, fmt.Errorf("unsupported transport %q", t.conn.Transport)
+	}
+
 	listenAddr := fmt.Sprintf("%s:%d", t.bindAddr, t.conn.LocalPort)
 	listener, err := net.Listen("tcp", listenAddr)
 	if err != nil {

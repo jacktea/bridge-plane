@@ -29,6 +29,7 @@ func NewConnectionService(store *store.MemoryStore, audit *audit.Service, agent 
 
 func (s *ConnectionService) Create(userID string, conn store.Connection) (store.Connection, error) {
 	conn.Mode = store.NormalizeConnectionMode(conn.Mode)
+	conn.Transport = store.NormalizeConnectionTransport(conn.Transport)
 	if strings.TrimSpace(conn.Name) == "" {
 		return store.Connection{}, errors.New("connection name is required")
 	}
@@ -60,6 +61,7 @@ func (s *ConnectionService) Start(userID, connectionID string) (store.Connection
 		return store.Connection{}, errors.New("connection not found")
 	}
 	conn.Mode = store.NormalizeConnectionMode(conn.Mode)
+	conn.Transport = store.NormalizeConnectionTransport(conn.Transport)
 	if err := validateConnection(conn); err != nil {
 		return store.Connection{}, err
 	}
@@ -118,6 +120,12 @@ func (s *ConnectionService) waitFor(connectionID string) (store.Connection, erro
 }
 
 func validateConnection(conn store.Connection) error {
+	switch store.NormalizeConnectionTransport(conn.Transport) {
+	case store.ConnectionTransportTCP:
+	default:
+		return fmt.Errorf("unsupported transport %q", conn.Transport)
+	}
+
 	switch conn.Mode {
 	case store.ConnectionModeSSH, store.ConnectionModeDirect:
 	default:

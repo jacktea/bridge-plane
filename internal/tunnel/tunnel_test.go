@@ -57,11 +57,14 @@ func TestRuntimeManagerDirectModeForwardsTraffic(t *testing.T) {
 	targetAddr := targetListener.Addr().(*net.TCPAddr)
 	manager := NewRuntimeManager("127.0.0.1")
 	connection := store.Connection{
-		ID:   "conn-1",
-		Mode: store.ConnectionModeDirect,
+		ID:        "conn-1",
+		Name:      "echo-service",
+		Transport: store.ConnectionTransportTCP,
+		Mode:      store.ConnectionModeDirect,
 		Target: store.TargetConfig{
-			Host: targetAddr.IP.String(),
-			Port: targetAddr.Port,
+			Host:  targetAddr.IP.String(),
+			Port:  targetAddr.Port,
+			Label: "internal-api",
 		},
 	}
 
@@ -101,8 +104,9 @@ func TestRuntimeManagerDefaultsBindAddr(t *testing.T) {
 
 func TestRuntimeManagerDirectModeUnreachableTarget(t *testing.T) {
 	connection := store.Connection{
-		ID:   "conn-2",
-		Mode: store.ConnectionModeDirect,
+		ID:        "conn-2",
+		Transport: store.ConnectionTransportTCP,
+		Mode:      store.ConnectionModeDirect,
 		Target: store.TargetConfig{
 			Host: "127.0.0.1",
 			Port: 1,
@@ -117,5 +121,27 @@ func TestRuntimeManagerDirectModeUnreachableTarget(t *testing.T) {
 	_, err := tunnel.Start(ctx)
 	if err == nil {
 		t.Fatalf("expected error for unreachable direct target")
+	}
+}
+
+func TestTunnelRejectsUnsupportedTransport(t *testing.T) {
+	connection := store.Connection{
+		ID:        "conn-3",
+		Transport: "udp",
+		Mode:      store.ConnectionModeDirect,
+		Target: store.TargetConfig{
+			Host: "127.0.0.1",
+			Port: 53,
+		},
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	tunnel := New(connection, "127.0.0.1")
+	defer tunnel.Stop()
+	_, err := tunnel.Start(ctx)
+	if err == nil {
+		t.Fatalf("expected unsupported transport error")
 	}
 }

@@ -1,16 +1,16 @@
 # DB Gateway
 
-一个企业级 DB Gateway 平台，提供 Control Plane、分布式 Agent、SSH Bastion / 直连两种数据面转发方式，以及 Web UI、RBAC 和审计日志。
+一个企业级 DB Gateway 平台，提供 Control Plane、分布式 Agent、SSH Bastion / 直连两种数据面转发方式，以及 Web UI、RBAC 和审计日志。当前版本面向通用 TCP 服务代理，而不再局限于数据库访问。
 
 ## 架构
 
 ```text
-Browser -> Control Plane API -> Agent -> (SSH or Direct TCP) -> DB
+Browser -> Control Plane API -> Agent -> (SSH or Direct TCP) -> Target Service
 ```
 
 系统分层：
 
-- `cmd/server`: Control Plane，负责认证、RBAC、API、连接编排、审计
+- `cmd/server`: Control Plane，负责认证、RBAC、API、代理编排、审计
 - `cmd/agent`: Data Plane Agent，负责注册、心跳、任务轮询、SSH/直连转发
 - `internal/tunnel`: 本地监听 + SSH 或直连 TCP 双向转发
 - `internal/agent`: Agent 注册、心跳、任务派发、任务回报
@@ -20,11 +20,11 @@ Browser -> Control Plane API -> Agent -> (SSH or Direct TCP) -> DB
 
 - JWT 登录与 `/api/login`、`/api/me`
 - 基于角色的访问控制：`admin`、`dev`、`readonly`
-- 连接配置管理与启动/停止操作
+- TCP 代理配置管理与启动/停止操作
 - Agent 注册、心跳、轮询任务、执行 SSH 或直连模式 Tunnel
 - 审计日志：登录、创建连接、启动连接、停止连接
 - 离线 Agent 检测
-- React Web UI：登录页、Dashboard、连接创建、Agent 管理、审计页
+- React Web UI：登录页、Dashboard、代理创建、Agent 管理、审计页
 - Docker Compose 与基础 Kubernetes YAML
 
 ## 目录
@@ -149,13 +149,14 @@ npm run dev
 
 - `GET /api/audit`
 
-## 示例连接配置
+## 示例代理配置
 
 ### SSH 模式
 
 ```json
 {
-  "name": "finance-postgres",
+  "name": "finance-api-ssh",
+  "transport": "tcp",
   "mode": "ssh",
   "agentId": "agt_xxx",
   "localPort": 0,
@@ -168,8 +169,8 @@ npm run dev
   },
   "target": {
     "host": "10.0.0.25",
-    "port": 5432,
-    "type": "postgres"
+    "port": 8443,
+    "label": "internal-api"
   }
 }
 ```
@@ -178,14 +179,15 @@ npm run dev
 
 ```json
 {
-  "name": "ops-mysql-direct",
+  "name": "ops-redis-direct",
+  "transport": "tcp",
   "mode": "direct",
   "agentId": "agt_xxx",
   "localPort": 0,
   "target": {
     "host": "10.0.2.18",
-    "port": 3306,
-    "type": "mysql"
+    "port": 6379,
+    "label": "redis"
   }
 }
 ```
@@ -193,14 +195,14 @@ npm run dev
 启动成功后，Agent 会返回随机本地端口，例如：
 
 ```text
-127.0.0.1:15432
+127.0.0.1:18443
 ```
 
-然后可以让数据库客户端连接这个地址。
+然后可以让客户端连接这个地址访问目标 TCP 服务。
 
 Direct 模式要求：
 
-- Agent 所在机器必须能直接访问目标数据库
+- Agent 所在机器必须能直接访问目标服务
 - 不需要填写 Jump / SSH Bastion 配置
 
 连接启动后，控制台会显示两种地址：
@@ -239,7 +241,7 @@ kubectl apply -f deploy/k8s/agent.yaml
 
 1. 登录 Web UI 或调用 `POST /api/login`
 2. 确认 `GET /api/agents` 可看到 Agent 在线
-3. 创建连接
+3. 创建代理配置
 4. 调用或点击 Start
 5. Agent 轮询到 `start_tunnel` 任务，建立监听端口
 6. Control Plane 中连接状态变为 `running`
@@ -250,13 +252,14 @@ kubectl apply -f deploy/k8s/agent.yaml
 当前版本已预留扩展接口与包结构，便于后续继续演进：
 
 - 多跳 SSH / ProxyJump：可扩展 `internal/ssh`
-- SQL 审计：可扩展 `internal/proxy` 和 `internal/tunnel`
-- DB 协议解析：可扩展 `internal/proxy`
+- L7 审计：可扩展 `internal/proxy` 和 `internal/tunnel`
+- 协议解析：可扩展 `internal/proxy`
 - Zero Trust Access：可扩展 `internal/agent` 与 `internal/api`
 - SSO / OIDC：可扩展 `internal/auth`
 
 ## 限制说明
 
 - 当前版本使用内存存储，重启后不会保留数据
+- 当前版本仅支持 `transport=tcp`；若提交 `udp` 会返回 unsupported transport
 - SSH Host Key 当前使用 `InsecureIgnoreHostKey()`，生产环境应替换为可信校验
 - 前端默认通过 Vite 开发模式运行，生产建议先构建 `web/dist`

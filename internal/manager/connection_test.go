@@ -15,7 +15,7 @@ func (stubTokenIssuer) IssueAgentToken(agent store.Agent) (string, error) {
 	return "token", nil
 }
 
-func TestCreateConnectionDefaultsToSSHMode(t *testing.T) {
+func TestCreateConnectionDefaultsToSSHModeAndTCPTransport(t *testing.T) {
 	memStore := store.NewMemoryStore()
 	auditSvc := audit.NewService(memStore)
 	agentSvc := agentservice.NewService(memStore, stubTokenIssuer{})
@@ -23,7 +23,7 @@ func TestCreateConnectionDefaultsToSSHMode(t *testing.T) {
 	service := NewConnectionService(memStore, auditSvc, agentSvc, time.Second)
 
 	connection, err := service.Create("user-1", store.Connection{
-		Name:    "db",
+		Name:    "internal-api",
 		AgentID: "agent-1",
 		Jump: store.JumpConfig{
 			Host:     "bastion.local",
@@ -34,7 +34,7 @@ func TestCreateConnectionDefaultsToSSHMode(t *testing.T) {
 		},
 		Target: store.TargetConfig{
 			Host: "127.0.0.1",
-			Port: 5432,
+			Port: 8443,
 		},
 	})
 	if err != nil {
@@ -42,6 +42,9 @@ func TestCreateConnectionDefaultsToSSHMode(t *testing.T) {
 	}
 	if connection.Mode != store.ConnectionModeSSH {
 		t.Fatalf("expected default mode %q, got %q", store.ConnectionModeSSH, connection.Mode)
+	}
+	if connection.Transport != store.ConnectionTransportTCP {
+		t.Fatalf("expected default transport %q, got %q", store.ConnectionTransportTCP, connection.Transport)
 	}
 }
 
@@ -60,37 +63,49 @@ func TestCreateConnectionValidation(t *testing.T) {
 		{
 			name: "invalid mode",
 			conn: store.Connection{
-				Name:    "db",
+				Name:    "cache",
 				Mode:    "weird",
 				AgentID: "agent-1",
-				Target:  store.TargetConfig{Host: "127.0.0.1", Port: 5432},
+				Target:  store.TargetConfig{Host: "127.0.0.1", Port: 6379},
+			},
+			wantErr: true,
+		},
+		{
+			name: "unsupported transport",
+			conn: store.Connection{
+				Name:      "dns-proxy",
+				Transport: "udp",
+				Mode:      store.ConnectionModeDirect,
+				AgentID:   "agent-1",
+				Target:    store.TargetConfig{Host: "127.0.0.1", Port: 53},
 			},
 			wantErr: true,
 		},
 		{
 			name: "ssh missing jump",
 			conn: store.Connection{
-				Name:    "db",
+				Name:    "metrics",
 				Mode:    store.ConnectionModeSSH,
 				AgentID: "agent-1",
-				Target:  store.TargetConfig{Host: "127.0.0.1", Port: 5432},
+				Target:  store.TargetConfig{Host: "127.0.0.1", Port: 9090},
 			},
 			wantErr: true,
 		},
 		{
-			name: "direct without jump",
+			name: "direct tcp without jump",
 			conn: store.Connection{
-				Name:    "db",
-				Mode:    store.ConnectionModeDirect,
-				AgentID: "agent-1",
-				Target:  store.TargetConfig{Host: "127.0.0.1", Port: 5432},
+				Name:      "redis",
+				Transport: store.ConnectionTransportTCP,
+				Mode:      store.ConnectionModeDirect,
+				AgentID:   "agent-1",
+				Target:    store.TargetConfig{Host: "127.0.0.1", Port: 6379, Label: "cache"},
 			},
 			wantErr: false,
 		},
 		{
 			name: "direct missing target",
 			conn: store.Connection{
-				Name:    "db",
+				Name:    "proxy",
 				Mode:    store.ConnectionModeDirect,
 				AgentID: "agent-1",
 			},

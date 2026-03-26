@@ -6,9 +6,10 @@ import (
 )
 
 const (
-	ConnectionModeSSH    = "ssh"
-	ConnectionModeDirect = "direct"
-	DefaultAgentBindAddr = "0.0.0.0"
+	ConnectionModeSSH      = "ssh"
+	ConnectionModeDirect   = "direct"
+	ConnectionTransportTCP = "tcp"
+	DefaultAgentBindAddr   = "0.0.0.0"
 )
 
 type User struct {
@@ -28,14 +29,15 @@ type JumpConfig struct {
 }
 
 type TargetConfig struct {
-	Host string `json:"host"`
-	Port int    `json:"port"`
-	Type string `json:"type"`
+	Host  string `json:"host"`
+	Port  int    `json:"port"`
+	Label string `json:"label,omitempty"`
 }
 
 type Connection struct {
 	ID        string       `json:"id"`
 	Name      string       `json:"name"`
+	Transport string       `json:"transport"`
 	Mode      string       `json:"mode"`
 	Jump      JumpConfig   `json:"jump"`
 	Target    TargetConfig `json:"target"`
@@ -51,6 +53,14 @@ func NormalizeConnectionMode(mode string) string {
 	normalized := strings.ToLower(strings.TrimSpace(mode))
 	if normalized == "" {
 		return ConnectionModeSSH
+	}
+	return normalized
+}
+
+func NormalizeConnectionTransport(transport string) string {
+	normalized := strings.ToLower(strings.TrimSpace(transport))
+	if normalized == "" {
+		return ConnectionTransportTCP
 	}
 	return normalized
 }

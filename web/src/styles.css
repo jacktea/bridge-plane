@@ -51,6 +51,15 @@
   border: 1px solid var(--line);
 }
 
+[data-theme='light'] .stats article {
+  background: var(--panel-strong);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+[data-theme='light'] .stats article:hover {
+  border-color: var(--muted);
+}
+
 [data-theme='light'] input, [data-theme='light'] select {
   background: #FFFFFF;
   border: 1px solid #D1D5DB;

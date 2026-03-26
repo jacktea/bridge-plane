@@ -24,6 +24,7 @@ type Agent = {
 type Connection = {
   id: string;
   name: string;
+  transport: string;
   mode: string;
   agentId: string;
   localPort: number;
@@ -40,7 +41,7 @@ type Connection = {
   target: {
     host: string;
     port: number;
-    type: string;
+    label?: string;
   };
 };
 
@@ -138,6 +139,22 @@ function App() {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [message, setMessage] = useState<string>("");
   const [loading, setLoading] = useState(false);
+
+  const [serviceLabel, setServiceLabel] = useState<string>("http");
+  const [targetPort, setTargetPort] = useState<number | "">(80);
+  const [authType, setAuthType] = useState<string>("password");
+
+  const handleServiceChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const val = e.target.value;
+    setServiceLabel(val);
+    if (val === "http") setTargetPort(80);
+    else if (val === "https") setTargetPort(443);
+    else if (val === "redis") setTargetPort(6379);
+    else if (val === "postgresql") setTargetPort(5432);
+    else if (val === "mysql") setTargetPort(3306);
+    else if (val === "smtp") setTargetPort(25);
+    else setTargetPort("");
+  };
 
   const authenticated = Boolean(token);
   
@@ -256,6 +273,7 @@ function App() {
     const form = new FormData(event.currentTarget);
     const payload = {
       name: String(form.get("name") || ""),
+      transport: "tcp",
       mode: String(form.get("mode") || "ssh"),
       agentId: String(form.get("agentId") || ""),
       localPort: Number(form.get("localPort") || 0),
@@ -269,8 +287,8 @@ function App() {
       },
       target: {
         host: String(form.get("targetHost") || ""),
-        port: Number(form.get("targetPort") || 5432),
-        type: String(form.get("targetType") || "postgres")
+        port: Number(form.get("targetPort") || 0),
+        label: String(form.get("targetLabel") || "")
       }
     };
     try {
@@ -371,7 +389,7 @@ function App() {
             <form className="grid-form" onSubmit={createConnection}>
               <label>
                 {t('name')}
-                <input name="name" placeholder="finance-postgres" required />
+                <input name="name" placeholder="internal-api-ssh" required />
               </label>
               <label>
                 {t('agent')}
@@ -396,8 +414,17 @@ function App() {
                 </select>
               </label>
               <label>
-                {t('dbType')}
-                <input name="targetType" placeholder="postgres/mysql/mssql" defaultValue="postgres" />
+                {t('serviceLabel')}
+                <select name="serviceLabelSelect" value={serviceLabel} onChange={handleServiceChange}>
+                  <option value="http">http</option>
+                  <option value="https">https</option>
+                  <option value="redis">redis</option>
+                  <option value="postgresql">postgresql</option>
+                  <option value="mysql">mysql</option>
+                  <option value="smtp">smtp</option>
+                  <option value="custom">自定义 (Custom)</option>
+                </select>
+                <input type="hidden" name="targetLabel" value={serviceLabel === 'custom' ? '' : serviceLabel} />
               </label>
               {connectionMode === "ssh" ? (
                 <>
@@ -415,19 +442,23 @@ function App() {
                   </label>
                   <label>
                     {t('authType')}
-                    <select name="authType" defaultValue="password">
+                    <select name="authType" value={authType} onChange={(e) => setAuthType(e.target.value)}>
                       <option value="password">password</option>
                       <option value="key">key</option>
                     </select>
                   </label>
-                  <label>
-                    {t('jumpPassword')}
-                    <input name="jumpPassword" type="password" placeholder="" />
-                  </label>
-                  <label>
-                    {t('jumpKeyPath')}
-                    <input name="jumpKeyPath" placeholder="/keys/id_rsa" />
-                  </label>
+                  {authType === "password" && (
+                    <label>
+                      {t('jumpPassword')}
+                      <input name="jumpPassword" type="password" placeholder="" />
+                    </label>
+                  )}
+                  {authType === "key" && (
+                    <label>
+                      {t('jumpKeyPath')}
+                      <input name="jumpKeyPath" placeholder="/keys/id_rsa" />
+                    </label>
+                  )}
                 </>
               ) : (
                 <div className="mode-note">
@@ -440,7 +471,7 @@ function App() {
               </label>
               <label>
                 {t('targetPort')}
-                <input name="targetPort" type="number" defaultValue="5432" required />
+                <input name="targetPort" type="number" placeholder="443" required value={targetPort} onChange={(e) => setTargetPort(e.target.value ? Number(e.target.value) : "")} />
               </label>
               <div className="form-actions">
                 <button disabled={loading} type="submit">
@@ -489,7 +520,10 @@ function App() {
                     return <tr key={connection.id}>
                       <td>
                         <div style={{fontWeight: 600, marginBottom: '0.3rem'}}>{connection.name}</div>
-                        <div className="mode-chip">{connection.mode || "ssh"}</div>
+                        <div className="mode-chip">{`${connection.transport || "tcp"} / ${connection.mode || "ssh"}`}</div>
+                        {connection.target.label ? (
+                          <div style={{fontSize: '0.8rem', opacity: 0.7, marginTop: '0.3rem'}}>{connection.target.label}</div>
+                        ) : null}
                       </td>
                       <td>{agent?.name || connection.agentId}</td>
                       <td>
