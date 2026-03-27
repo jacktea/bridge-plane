@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -21,7 +22,11 @@ import (
 )
 
 func main() {
-	cfg, err := config.LoadAgentConfig()
+	var configFile string
+	flag.StringVar(&configFile, "c", "", "config file path")
+	flag.Parse()
+
+	cfg, err := config.LoadAgentConfig(configFile)
 	if err != nil {
 		log.Fatalf("load agent config: %v", err)
 	}

@@ -23,7 +23,7 @@ sqlite_path: "/tmp/bridgeplane.db"
 	t.Setenv("BRIDGEPLANE_SERVER_CONFIG_FILE", configPath)
 	t.Setenv("BRIDGEPLANE_WEB_DIR", "dist-from-env")
 
-	cfg, err := LoadServerConfig()
+	cfg, err := LoadServerConfig("")
 	if err != nil {
 		t.Fatalf("LoadServerConfig() error = %v", err)
 	}
@@ -59,7 +59,7 @@ bootstrap_token: "file-bootstrap"
 	t.Setenv("BRIDGEPLANE_AGENT_CONFIG_FILE", configPath)
 	t.Setenv("BRIDGEPLANE_AGENT_BIND_ADDR", "0.0.0.0")
 
-	cfg, err := LoadAgentConfig()
+	cfg, err := LoadAgentConfig("")
 	if err != nil {
 		t.Fatalf("LoadAgentConfig() error = %v", err)
 	}
@@ -74,48 +74,7 @@ bootstrap_token: "file-bootstrap"
 	}
 }
 
-func TestNewPrefixOverridesLegacyPrefix(t *testing.T) {
-	t.Setenv("BRIDGEPLANE_SERVER_ADDR", ":19090")
-	t.Setenv("DBGW_SERVER_ADDR", ":18080")
-	t.Setenv("BRIDGEPLANE_JWT_SECRET", "new-secret")
-	t.Setenv("DBGW_JWT_SECRET", "old-secret")
-	t.Setenv("BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN", "new-token")
-	t.Setenv("DBGW_AGENT_BOOTSTRAP_TOKEN", "old-token")
 
-	cfg, err := LoadServerConfig()
-	if err != nil {
-		t.Fatalf("LoadServerConfig() error = %v", err)
-	}
-	if cfg.ListenAddr != ":19090" {
-		t.Fatalf("expected new prefix listen addr, got %q", cfg.ListenAddr)
-	}
-	if cfg.JWTSecret != "new-secret" {
-		t.Fatalf("expected new prefix jwt secret, got %q", cfg.JWTSecret)
-	}
-	if cfg.AgentBootstrapToken != "new-token" {
-		t.Fatalf("expected new prefix bootstrap token, got %q", cfg.AgentBootstrapToken)
-	}
-}
-
-func TestLegacyPrefixStillSupported(t *testing.T) {
-	t.Setenv("DBGW_CONTROL_PLANE_URL", "http://legacy-server:8080")
-	t.Setenv("DBGW_AGENT_BOOTSTRAP_TOKEN", "legacy-token")
-	t.Setenv("DBGW_AGENT_NAME", "legacy-agent")
-
-	cfg, err := LoadAgentConfig()
-	if err != nil {
-		t.Fatalf("LoadAgentConfig() error = %v", err)
-	}
-	if cfg.ControlPlaneURL != "http://legacy-server:8080" {
-		t.Fatalf("expected legacy control plane url, got %q", cfg.ControlPlaneURL)
-	}
-	if cfg.BootstrapToken != "legacy-token" {
-		t.Fatalf("expected legacy bootstrap token, got %q", cfg.BootstrapToken)
-	}
-	if cfg.Name != "legacy-agent" {
-		t.Fatalf("expected legacy name, got %q", cfg.Name)
-	}
-}
 
 func TestLoadServerConfigDefaultsToMemoryStore(t *testing.T) {
 	dir := t.TempDir()
@@ -129,7 +88,7 @@ agent_bootstrap_token: "file-token"
 
 	t.Setenv("BRIDGEPLANE_SERVER_CONFIG_FILE", configPath)
 
-	cfg, err := LoadServerConfig()
+	cfg, err := LoadServerConfig("")
 	if err != nil {
 		t.Fatalf("LoadServerConfig() error = %v", err)
 	}
@@ -146,7 +105,7 @@ func TestLoadServerConfigRejectsSQLiteWithoutPath(t *testing.T) {
 	t.Setenv("BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN", "token")
 	t.Setenv("BRIDGEPLANE_SERVER_STORE_BACKEND", "sqlite")
 
-	if _, err := LoadServerConfig(); err == nil {
+	if _, err := LoadServerConfig(""); err == nil {
 		t.Fatalf("expected sqlite path validation error")
 	}
 }

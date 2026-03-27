@@ -37,8 +37,8 @@ type AgentConfig struct {
 	PollInterval      time.Duration `mapstructure:"poll_interval"`
 }
 
-func LoadServerConfig() (ServerConfig, error) {
-	v := newConfigViper("server", "BRIDGEPLANE_SERVER_CONFIG_FILE", "DBGW_SERVER_CONFIG_FILE")
+func LoadServerConfig(configFile string) (ServerConfig, error) {
+	v := newConfigViper("server", configFile, "BRIDGEPLANE_SERVER_CONFIG_FILE")
 	setServerDefaults(v)
 	bindServerEnv(v)
 	if err := readConfigFile(v); err != nil {
@@ -62,8 +62,8 @@ func LoadServerConfig() (ServerConfig, error) {
 	return cfg, validateServerConfig(cfg)
 }
 
-func LoadAgentConfig() (AgentConfig, error) {
-	v := newConfigViper("agent", "BRIDGEPLANE_AGENT_CONFIG_FILE", "DBGW_AGENT_CONFIG_FILE")
+func LoadAgentConfig(configFile string) (AgentConfig, error) {
+	v := newConfigViper("agent", configFile, "BRIDGEPLANE_AGENT_CONFIG_FILE")
 	setAgentDefaults(v)
 	bindAgentEnv(v)
 	if err := readConfigFile(v); err != nil {
@@ -84,45 +84,46 @@ func LoadAgentConfig() (AgentConfig, error) {
 	return cfg, validateAgentConfig(cfg)
 }
 
-func newConfigViper(configName string, configEnvNames ...string) *viper.Viper {
+func newConfigViper(configName string, explicitConfigFile string, configEnvNames ...string) *viper.Viper {
 	v := viper.New()
 	v.SetConfigName(configName)
 	v.AddConfigPath(".")
 	v.AddConfigPath("./config")
 	v.AddConfigPath("/etc/bridge-plane")
-	v.AddConfigPath("/etc/db-gateway")
 
-	if explicitFile := firstNonEmptyEnv(configEnvNames...); explicitFile != "" {
+	if explicitConfigFile != "" {
+		v.SetConfigFile(explicitConfigFile)
+	} else if explicitFile := firstNonEmptyEnv(configEnvNames...); explicitFile != "" {
 		v.SetConfigFile(explicitFile)
 	}
 	return v
 }
 
 func bindServerEnv(v *viper.Viper) {
-	mustBindEnv(v, "listen_addr", "BRIDGEPLANE_SERVER_ADDR", "DBGW_SERVER_ADDR")
-	mustBindEnv(v, "jwt_secret", "BRIDGEPLANE_JWT_SECRET", "DBGW_JWT_SECRET")
-	mustBindEnv(v, "user_token_ttl", "BRIDGEPLANE_USER_TOKEN_TTL", "DBGW_USER_TOKEN_TTL")
-	mustBindEnv(v, "agent_token_ttl", "BRIDGEPLANE_AGENT_TOKEN_TTL", "DBGW_AGENT_TOKEN_TTL")
-	mustBindEnv(v, "agent_bootstrap_token", "BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN", "DBGW_AGENT_BOOTSTRAP_TOKEN")
-	mustBindEnv(v, "admin_username", "BRIDGEPLANE_ADMIN_USERNAME", "DBGW_ADMIN_USERNAME")
-	mustBindEnv(v, "admin_password", "BRIDGEPLANE_ADMIN_PASSWORD", "DBGW_ADMIN_PASSWORD")
-	mustBindEnv(v, "agent_offline_after", "BRIDGEPLANE_AGENT_OFFLINE_AFTER", "DBGW_AGENT_OFFLINE_AFTER")
-	mustBindEnv(v, "server_wait_timeout", "BRIDGEPLANE_SERVER_WAIT_TIMEOUT", "DBGW_SERVER_WAIT_TIMEOUT")
-	mustBindEnv(v, "web_dir", "BRIDGEPLANE_WEB_DIR", "DBGW_WEB_DIR")
+	mustBindEnv(v, "listen_addr", "BRIDGEPLANE_SERVER_ADDR")
+	mustBindEnv(v, "jwt_secret", "BRIDGEPLANE_JWT_SECRET")
+	mustBindEnv(v, "user_token_ttl", "BRIDGEPLANE_USER_TOKEN_TTL")
+	mustBindEnv(v, "agent_token_ttl", "BRIDGEPLANE_AGENT_TOKEN_TTL")
+	mustBindEnv(v, "agent_bootstrap_token", "BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN")
+	mustBindEnv(v, "admin_username", "BRIDGEPLANE_ADMIN_USERNAME")
+	mustBindEnv(v, "admin_password", "BRIDGEPLANE_ADMIN_PASSWORD")
+	mustBindEnv(v, "agent_offline_after", "BRIDGEPLANE_AGENT_OFFLINE_AFTER")
+	mustBindEnv(v, "server_wait_timeout", "BRIDGEPLANE_SERVER_WAIT_TIMEOUT")
+	mustBindEnv(v, "web_dir", "BRIDGEPLANE_WEB_DIR")
 	mustBindEnv(v, "store_backend", "BRIDGEPLANE_SERVER_STORE_BACKEND")
 	mustBindEnv(v, "sqlite_path", "BRIDGEPLANE_SERVER_SQLITE_PATH")
 }
 
 func bindAgentEnv(v *viper.Viper) {
-	mustBindEnv(v, "id", "BRIDGEPLANE_AGENT_ID", "DBGW_AGENT_ID")
-	mustBindEnv(v, "name", "BRIDGEPLANE_AGENT_NAME", "DBGW_AGENT_NAME")
-	mustBindEnv(v, "version", "BRIDGEPLANE_AGENT_VERSION", "DBGW_AGENT_VERSION")
-	mustBindEnv(v, "control_plane_url", "BRIDGEPLANE_CONTROL_PLANE_URL", "DBGW_CONTROL_PLANE_URL")
-	mustBindEnv(v, "advertise_addr", "BRIDGEPLANE_AGENT_ADVERTISE_ADDR", "DBGW_AGENT_ADVERTISE_ADDR")
-	mustBindEnv(v, "bind_addr", "BRIDGEPLANE_AGENT_BIND_ADDR", "DBGW_AGENT_BIND_ADDR")
-	mustBindEnv(v, "bootstrap_token", "BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN", "DBGW_AGENT_BOOTSTRAP_TOKEN")
-	mustBindEnv(v, "heartbeat_interval", "BRIDGEPLANE_AGENT_HEARTBEAT_INTERVAL", "DBGW_AGENT_HEARTBEAT_INTERVAL")
-	mustBindEnv(v, "poll_interval", "BRIDGEPLANE_AGENT_POLL_INTERVAL", "DBGW_AGENT_POLL_INTERVAL")
+	mustBindEnv(v, "id", "BRIDGEPLANE_AGENT_ID")
+	mustBindEnv(v, "name", "BRIDGEPLANE_AGENT_NAME")
+	mustBindEnv(v, "version", "BRIDGEPLANE_AGENT_VERSION")
+	mustBindEnv(v, "control_plane_url", "BRIDGEPLANE_CONTROL_PLANE_URL")
+	mustBindEnv(v, "advertise_addr", "BRIDGEPLANE_AGENT_ADVERTISE_ADDR")
+	mustBindEnv(v, "bind_addr", "BRIDGEPLANE_AGENT_BIND_ADDR")
+	mustBindEnv(v, "bootstrap_token", "BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN")
+	mustBindEnv(v, "heartbeat_interval", "BRIDGEPLANE_AGENT_HEARTBEAT_INTERVAL")
+	mustBindEnv(v, "poll_interval", "BRIDGEPLANE_AGENT_POLL_INTERVAL")
 }
 
 func mustBindEnv(v *viper.Viper, key string, envNames ...string) {

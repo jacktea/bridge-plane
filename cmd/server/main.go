@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log"
 	"net/http"
 	"os"
@@ -23,7 +24,11 @@ import (
 )
 
 func main() {
-	cfg, err := config.LoadServerConfig()
+	var configFile string
+	flag.StringVar(&configFile, "c", "", "config file path")
+	flag.Parse()
+
+	cfg, err := config.LoadServerConfig(configFile)
 	if err != nil {
 		log.Fatalf("load server config: %v", err)
 	}

@@ -109,10 +109,9 @@ go run ./cmd/agent
 - `BRIDGEPLANE_AGENT_ADVERTISE_ADDR` 用于控制台生成建议访问地址，建议配置为客户端可达的服务器地址
 - `BRIDGEPLANE_SERVER_STORE_BACKEND` 支持 `memory` 与 `sqlite`，默认 `memory`
 - `BRIDGEPLANE_SERVER_SQLITE_PATH` 仅在 `store_backend=sqlite` 时必填
-- Viper 默认优先搜索 `./server.yaml`、`./agent.yaml`、`./config/server.yaml`、`./config/agent.yaml`、`/etc/bridge-plane/`，并继续兼容 `/etc/db-gateway/`
+- Viper 默认优先搜索 `./server.yaml`、`./agent.yaml`、`./config/server.yaml`、`./config/agent.yaml`、`/etc/bridge-plane/`
 - 也支持显式指定配置文件：`BRIDGEPLANE_SERVER_CONFIG_FILE=/path/to/server.yaml`、`BRIDGEPLANE_AGENT_CONFIG_FILE=/path/to/agent.yaml`
 - 环境变量优先级高于配置文件，仍然可以覆盖文件中的同名配置
-- 当前版本继续兼容旧前缀 `DBGW_*` 和旧显式配置变量，下一大版本计划移除
 
 `server.yaml` 示例中的新增配置项：
 
@@ -301,4 +300,4 @@ kubectl apply -f deploy/k8s/agent.yaml
 - SSH Host Key 当前使用 `InsecureIgnoreHostKey()`，生产环境应替换为可信校验
 - 前端默认通过 Vite 开发模式运行，生产建议先构建 `web/dist`
 - `sqlite` 模式下 secret 当前为明文落盘，尚未做应用层加密
-- 当前版本默认名称、镜像名与环境变量前缀已切换到 `BridgePlane` / `bridgeplane-*` / `BRIDGEPLANE_*`，并继续兼容旧的 `dbgw` / `DBGW_*`
+- 当前版本默认名称、镜像名与环境变量前缀已切换到 `BridgePlane` / `bridgeplane-*` / `BRIDGEPLANE_*`
