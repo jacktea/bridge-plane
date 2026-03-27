@@ -2,9 +2,7 @@ version: "3.9"
 
 services:
   server:
-    build:
-      context: ..
-      dockerfile: deploy/server.Dockerfile
+    image: jacktea/bridge-plane-server:latest
     environment:
       BRIDGEPLANE_SERVER_ADDR: ":8080"
       BRIDGEPLANE_JWT_SECRET: "change-me-in-production"
@@ -12,18 +10,19 @@ services:
       BRIDGEPLANE_ADMIN_USERNAME: "admin"
       BRIDGEPLANE_ADMIN_PASSWORD: "admin123"
       BRIDGEPLANE_WEB_DIR: "/app/web/dist"
-      BRIDGEPLANE_SERVER_STORE_BACKEND: "memory"
+      BRIDGEPLANE_SERVER_STORE_BACKEND: "sqlite"
+      BRIDGEPLANE_SERVER_SQLITE_PATH: "/app/data/bridge-plane.db"
     ports:
       - "8080:8080"
+    volumes:
+      - ./data:/app/data
 
   agent:
-    build:
-      context: ..
-      dockerfile: deploy/agent.Dockerfile
-    depends_on:
-      - server
+    image: jacktea/bridge-plane-agent:latest
+    network_mode: host
     environment:
-      BRIDGEPLANE_CONTROL_PLANE_URL: "http://server:8080"
+      BRIDGEPLANE_CONTROL_PLANE_URL: "http://localhost:8080"
       BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN: "agent-bootstrap-token"
       BRIDGEPLANE_AGENT_NAME: "compose-agent"
       BRIDGEPLANE_AGENT_VERSION: "0.1.0"
+      BRIDGEPLANE_AGENT_ADVERTISE_ADDR: "127.0.0.1"

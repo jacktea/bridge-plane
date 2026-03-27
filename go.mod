@@ -1,6 +1,6 @@
 module github.com/jacktea/bridge-plane
 
-go 1.23.0
+go 1.25.0
 
 require golang.org/x/crypto v0.37.0
 

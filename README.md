@@ -59,7 +59,6 @@ deploy/
 ### 1. 启动 Control Plane
 
 ```bash
-cp .env.example .env
 go run ./cmd/server
 ```
 
