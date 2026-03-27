@@ -375,3 +375,7 @@ kubectl apply -f deploy/k8s/agent.yaml
 - 前端默认通过 Vite 开发模式运行，生产建议先构建 `web/dist`
 - `sqlite` 模式下 secret 当前为明文落盘，尚未做应用层加密
 - 当前版本默认名称、镜像名与环境变量前缀已切换到 `BridgePlane` / `bridgeplane-*` / `BRIDGEPLANE_*`
+
+## License
+
+Apache-2.0
