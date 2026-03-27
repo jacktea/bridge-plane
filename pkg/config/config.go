@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +33,7 @@ type AgentConfig struct {
 	ControlPlaneURL   string        `mapstructure:"control_plane_url"`
 	AdvertiseAddr     string        `mapstructure:"advertise_addr"`
 	BindAddr          string        `mapstructure:"bind_addr"`
+	PortRange         string        `mapstructure:"port_range"`
 	BootstrapToken    string        `mapstructure:"bootstrap_token"`
 	HeartbeatInterval time.Duration `mapstructure:"heartbeat_interval"`
 	PollInterval      time.Duration `mapstructure:"poll_interval"`
@@ -77,6 +79,7 @@ func LoadAgentConfig(configFile string) (AgentConfig, error) {
 		ControlPlaneURL:   v.GetString("control_plane_url"),
 		AdvertiseAddr:     strings.TrimSpace(v.GetString("advertise_addr")),
 		BindAddr:          v.GetString("bind_addr"),
+		PortRange:         strings.TrimSpace(v.GetString("port_range")),
 		BootstrapToken:    v.GetString("bootstrap_token"),
 		HeartbeatInterval: v.GetDuration("heartbeat_interval"),
 		PollInterval:      v.GetDuration("poll_interval"),
@@ -121,6 +124,7 @@ func bindAgentEnv(v *viper.Viper) {
 	mustBindEnv(v, "control_plane_url", "BRIDGEPLANE_CONTROL_PLANE_URL")
 	mustBindEnv(v, "advertise_addr", "BRIDGEPLANE_AGENT_ADVERTISE_ADDR")
 	mustBindEnv(v, "bind_addr", "BRIDGEPLANE_AGENT_BIND_ADDR")
+	mustBindEnv(v, "port_range", "BRIDGEPLANE_AGENT_PORT_RANGE")
 	mustBindEnv(v, "bootstrap_token", "BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN")
 	mustBindEnv(v, "heartbeat_interval", "BRIDGEPLANE_AGENT_HEARTBEAT_INTERVAL")
 	mustBindEnv(v, "poll_interval", "BRIDGEPLANE_AGENT_POLL_INTERVAL")
@@ -207,5 +211,36 @@ func validateAgentConfig(cfg AgentConfig) error {
 	if strings.TrimSpace(cfg.BootstrapToken) == "" {
 		return errors.New("bootstrap_token is required")
 	}
+	if _, _, err := ParsePortRange(cfg.PortRange); err != nil {
+		return err
+	}
 	return nil
+}
+
+func ParsePortRange(raw string) (int, int, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0, 0, nil
+	}
+
+	parts := strings.Split(trimmed, "-")
+	if len(parts) != 2 {
+		return 0, 0, fmt.Errorf("port_range must use start-end format")
+	}
+
+	start, err := strconv.Atoi(strings.TrimSpace(parts[0]))
+	if err != nil {
+		return 0, 0, fmt.Errorf("port_range start must be an integer")
+	}
+	end, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil {
+		return 0, 0, fmt.Errorf("port_range end must be an integer")
+	}
+	if start < 1 || end < 1 || start > 65535 || end > 65535 {
+		return 0, 0, fmt.Errorf("port_range must stay within 1-65535")
+	}
+	if start > end {
+		return 0, 0, fmt.Errorf("port_range start must be less than or equal to end")
+	}
+	return start, end, nil
 }

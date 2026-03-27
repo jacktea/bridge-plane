@@ -51,6 +51,7 @@ func TestLoadAgentConfigFromFileAndEnvOverride(t *testing.T) {
 name: "file-agent"
 control_plane_url: "http://file-server:8080"
 bind_addr: "127.0.0.1"
+port_range: "20000-20010"
 bootstrap_token: "file-bootstrap"
 `), 0o600); err != nil {
 		t.Fatalf("write config file: %v", err)
@@ -58,6 +59,7 @@ bootstrap_token: "file-bootstrap"
 
 	t.Setenv("BRIDGEPLANE_AGENT_CONFIG_FILE", configPath)
 	t.Setenv("BRIDGEPLANE_AGENT_BIND_ADDR", "0.0.0.0")
+	t.Setenv("BRIDGEPLANE_AGENT_PORT_RANGE", "21000-21010")
 
 	cfg, err := LoadAgentConfig("")
 	if err != nil {
@@ -72,9 +74,10 @@ bootstrap_token: "file-bootstrap"
 	if cfg.BindAddr != "0.0.0.0" {
 		t.Fatalf("expected env override for bind addr, got %q", cfg.BindAddr)
 	}
+	if cfg.PortRange != "21000-21010" {
+		t.Fatalf("expected env override for port range, got %q", cfg.PortRange)
+	}
 }
-
-
 
 func TestLoadServerConfigDefaultsToMemoryStore(t *testing.T) {
 	dir := t.TempDir()
@@ -107,5 +110,52 @@ func TestLoadServerConfigRejectsSQLiteWithoutPath(t *testing.T) {
 
 	if _, err := LoadServerConfig(""); err == nil {
 		t.Fatalf("expected sqlite path validation error")
+	}
+}
+
+func TestLoadAgentConfigRejectsInvalidPortRange(t *testing.T) {
+	t.Setenv("BRIDGEPLANE_AGENT_NAME", "agent")
+	t.Setenv("BRIDGEPLANE_CONTROL_PLANE_URL", "http://localhost:8080")
+	t.Setenv("BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN", "token")
+	t.Setenv("BRIDGEPLANE_AGENT_PORT_RANGE", "20010-20000")
+
+	if _, err := LoadAgentConfig(""); err == nil {
+		t.Fatalf("expected invalid port range validation error")
+	}
+}
+
+func TestParsePortRange(t *testing.T) {
+	tests := []struct {
+		name    string
+		raw     string
+		wantA   int
+		wantB   int
+		wantErr bool
+	}{
+		{name: "empty", raw: "", wantA: 0, wantB: 0},
+		{name: "valid", raw: "20000-20100", wantA: 20000, wantB: 20100},
+		{name: "spaces", raw: " 20000 - 20100 ", wantA: 20000, wantB: 20100},
+		{name: "bad format", raw: "20000", wantErr: true},
+		{name: "bad integer", raw: "x-20100", wantErr: true},
+		{name: "descending", raw: "20100-20000", wantErr: true},
+		{name: "out of range", raw: "0-20000", wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			start, end, err := ParsePortRange(tc.raw)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error for %q", tc.raw)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParsePortRange(%q) error = %v", tc.raw, err)
+			}
+			if start != tc.wantA || end != tc.wantB {
+				t.Fatalf("ParsePortRange(%q) = %d-%d, want %d-%d", tc.raw, start, end, tc.wantA, tc.wantB)
+			}
+		})
 	}
 }

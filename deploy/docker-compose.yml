@@ -19,10 +19,12 @@ services:
 
   agent:
     image: jacktea/bridge-plane-agent:latest
-    network_mode: host
     environment:
-      BRIDGEPLANE_CONTROL_PLANE_URL: "http://localhost:8080"
+      BRIDGEPLANE_CONTROL_PLANE_URL: "http://server:8080"
       BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN: "agent-bootstrap-token"
       BRIDGEPLANE_AGENT_NAME: "compose-agent"
       BRIDGEPLANE_AGENT_VERSION: "0.1.0"
-      BRIDGEPLANE_AGENT_ADVERTISE_ADDR: "127.0.0.1"
+      BRIDGEPLANE_AGENT_ADVERTISE_ADDR: "replace-with-host-address"
+      BRIDGEPLANE_AGENT_PORT_RANGE: "20000-20100"
+    ports:
+      - "20000-20100:20000-20100"

@@ -66,7 +66,13 @@ go run ./cmd/server
 
 ```bash
 mkdir -p config
-cp config/server.yaml.example config/server.yaml
+cp config/server.yaml config/server.local.yaml
+go run ./cmd/server -c config/server.local.yaml
+```
+
+或者直接编辑仓库中的示例配置后运行：
+
+```bash
 go run ./cmd/server
 ```
 
@@ -91,6 +97,7 @@ BRIDGEPLANE_CONTROL_PLANE_URL=http://localhost:8080 \
 BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN=agent-bootstrap-token \
 BRIDGEPLANE_AGENT_ADVERTISE_ADDR=10.0.0.15 \
 BRIDGEPLANE_AGENT_BIND_ADDR=0.0.0.0 \
+BRIDGEPLANE_AGENT_PORT_RANGE=20000-20100 \
 BRIDGEPLANE_AGENT_NAME=local-agent \
 go run ./cmd/agent
 ```
@@ -99,13 +106,20 @@ go run ./cmd/agent
 
 ```bash
 mkdir -p config
-cp config/agent.yaml.example config/agent.yaml
+cp config/agent.yaml config/agent.local.yaml
+go run ./cmd/agent -c config/agent.local.yaml
+```
+
+或者直接编辑仓库中的示例配置后运行：
+
+```bash
 go run ./cmd/agent
 ```
 
 说明：
 
 - `BRIDGEPLANE_AGENT_BIND_ADDR` 默认为 `0.0.0.0`，代理端口默认监听所有网卡
+- `BRIDGEPLANE_AGENT_PORT_RANGE` 可选，格式为 `start-end`；当连接的本地端口填 `0` 时，Agent 会优先在该范围内自动分配端口，否则仍沿用系统随机端口
 - `BRIDGEPLANE_AGENT_ADVERTISE_ADDR` 用于控制台生成建议访问地址，建议配置为客户端可达的服务器地址
 - `BRIDGEPLANE_SERVER_STORE_BACKEND` 支持 `memory` 与 `sqlite`，默认 `memory`
 - `BRIDGEPLANE_SERVER_SQLITE_PATH` 仅在 `store_backend=sqlite` 时必填
@@ -118,6 +132,13 @@ go run ./cmd/agent
 ```yaml
 store_backend: "memory"
 sqlite_path: ""
+```
+
+`agent.yaml` 中与自动端口分配相关的配置项：
+
+```yaml
+bind_addr: "0.0.0.0"
+port_range: "20000-20100"
 ```
 
 ### 3. 启动 Web UI
@@ -256,6 +277,9 @@ docker compose -f deploy/docker-compose.yml up --build
 说明：
 
 - Compose 默认启动 `server` 和 `agent`
+- Agent 使用 bridge 网络并通过 `20000-20100` 端口区间映射暴露代理端口，无需 `host` 网络模式
+- `BRIDGEPLANE_AGENT_PORT_RANGE` 必须与 `ports` 中的映射区间保持一致
+- `BRIDGEPLANE_AGENT_ADVERTISE_ADDR` 需要替换为客户端可访问 Docker 宿主机的地址
 - 若要让容器内的服务端直接提供 Web UI，需要先在仓库根目录执行 `cd web && npm install && npm run build`
 - 若要在 Compose 中启用 SQLite，请额外配置 `BRIDGEPLANE_SERVER_STORE_BACKEND=sqlite`、`BRIDGEPLANE_SERVER_SQLITE_PATH=/data/bridgeplane.db`，并为 `/data` 挂载持久卷
 

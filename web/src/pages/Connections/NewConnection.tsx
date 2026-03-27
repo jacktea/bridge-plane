@@ -118,7 +118,7 @@ export function NewConnection({
         </label>
         <label>
           {t("localPort")}
-          <input name="localPort" type="number" placeholder="0 for random" defaultValue={initialConnection?.localPort ?? "0"} />
+          <input name="localPort" type="number" placeholder={t("localPortAutoHint")} defaultValue={initialConnection?.localPort ?? "0"} />
         </label>
         <label>
           {t("mode")}

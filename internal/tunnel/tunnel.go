@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"syscall"
 	"time"
 
 	xssh "golang.org/x/crypto/ssh"
@@ -237,56 +238,70 @@ func (b *sshBackend) resetSSH() {
 }
 
 type RuntimeManager struct {
-	bindAddr string
-	mu       sync.Mutex
-	tunnels  map[string]*Tunnel
-	cancel   map[string]context.CancelFunc
+	bindAddr   string
+	rangeStart int
+	rangeEnd   int
+	mu         sync.Mutex
+	tunnels    map[string]*Tunnel
+	cancel     map[string]context.CancelFunc
+	ports      map[int]string
+	portByID   map[string]int
 }
 
-func NewRuntimeManager(bindAddr string) *RuntimeManager {
+func NewRuntimeManager(bindAddr string, rangeStart, rangeEnd int) *RuntimeManager {
 	return &RuntimeManager{
-		bindAddr: store.NormalizeAgentBindAddr(bindAddr),
-		tunnels:  make(map[string]*Tunnel),
-		cancel:   make(map[string]context.CancelFunc),
+		bindAddr:   store.NormalizeAgentBindAddr(bindAddr),
+		rangeStart: rangeStart,
+		rangeEnd:   rangeEnd,
+		tunnels:    make(map[string]*Tunnel),
+		cancel:     make(map[string]context.CancelFunc),
+		ports:      make(map[int]string),
+		portByID:   make(map[string]int),
 	}
 }
 
 func (m *RuntimeManager) Start(conn store.Connection) (int, error) {
-	m.mu.Lock()
-	if existing, ok := m.tunnels[conn.ID]; ok {
-		m.mu.Unlock()
-		if existing.listener == nil {
-			return 0, errors.New("existing tunnel missing listener")
-		}
-		if tcpAddr, ok := existing.listener.Addr().(*net.TCPAddr); ok {
-			return tcpAddr.Port, nil
-		}
-		return conn.LocalPort, nil
+	if port, ok, err := m.currentPort(conn.ID); ok || err != nil {
+		return port, err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	tun := New(conn, m.bindAddr)
-	m.tunnels[conn.ID] = tun
-	m.cancel[conn.ID] = cancel
-	m.mu.Unlock()
 
-	port, err := tun.Start(ctx)
-	if err != nil {
-		m.mu.Lock()
-		delete(m.tunnels, conn.ID)
-		delete(m.cancel, conn.ID)
-		m.mu.Unlock()
-		cancel()
+	if conn.LocalPort > 0 || !m.hasPortRange() {
+		return m.startTunnel(conn, conn.LocalPort, false)
+	}
+
+	for port := m.rangeStart; port <= m.rangeEnd; port++ {
+		ok, err := m.tryReservePort(conn.ID, port)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			continue
+		}
+
+		selectedPort, err := m.startTunnel(conn, port, true)
+		if err == nil {
+			return selectedPort, nil
+		}
+		if isAddrInUseError(err) {
+			continue
+		}
 		return 0, err
 	}
-	return port, nil
+
+	return 0, fmt.Errorf("no available local port in range %d-%d", m.rangeStart, m.rangeEnd)
 }
 
 func (m *RuntimeManager) Stop(connectionID string) error {
 	m.mu.Lock()
 	tun, ok := m.tunnels[connectionID]
 	cancel, hasCancel := m.cancel[connectionID]
+	port := m.portByID[connectionID]
 	delete(m.tunnels, connectionID)
 	delete(m.cancel, connectionID)
+	delete(m.portByID, connectionID)
+	if port != 0 {
+		delete(m.ports, port)
+	}
 	m.mu.Unlock()
 
 	if hasCancel {
@@ -309,4 +324,124 @@ func (m *RuntimeManager) StopAll() {
 	for _, id := range ids {
 		_ = m.Stop(id)
 	}
+}
+
+func (m *RuntimeManager) hasPortRange() bool {
+	return m.rangeStart > 0 && m.rangeEnd >= m.rangeStart
+}
+
+func (m *RuntimeManager) currentPort(connectionID string) (int, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	existing, ok := m.tunnels[connectionID]
+	if !ok {
+		return 0, false, nil
+	}
+	if existing.listener == nil {
+		return 0, true, errors.New("existing tunnel missing listener")
+	}
+	if tcpAddr, ok := existing.listener.Addr().(*net.TCPAddr); ok {
+		return tcpAddr.Port, true, nil
+	}
+	return m.portByID[connectionID], true, nil
+}
+
+func (m *RuntimeManager) startTunnel(conn store.Connection, requestedPort int, alreadyReserved bool) (int, error) {
+	if !alreadyReserved && requestedPort > 0 {
+		ok, err := m.tryReservePort(conn.ID, requestedPort)
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, fmt.Errorf("local port %d is already in use by another tunnel", requestedPort)
+		}
+		alreadyReserved = true
+	}
+
+	m.mu.Lock()
+	if existing, ok := m.tunnels[conn.ID]; ok {
+		m.mu.Unlock()
+		if existing.listener == nil {
+			m.releaseReservation(conn.ID, requestedPort)
+			return 0, errors.New("existing tunnel missing listener")
+		}
+		if tcpAddr, ok := existing.listener.Addr().(*net.TCPAddr); ok {
+			if requestedPort > 0 && requestedPort != tcpAddr.Port {
+				m.releaseReservation(conn.ID, requestedPort)
+			}
+			return tcpAddr.Port, nil
+		}
+		m.releaseReservation(conn.ID, requestedPort)
+		return conn.LocalPort, nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	conn.LocalPort = requestedPort
+	tun := New(conn, m.bindAddr)
+	m.tunnels[conn.ID] = tun
+	m.cancel[conn.ID] = cancel
+	m.mu.Unlock()
+
+	port, err := tun.Start(ctx)
+	if err != nil {
+		m.cleanupStartFailure(conn.ID, requestedPort)
+		cancel()
+		return 0, err
+	}
+
+	m.mu.Lock()
+	m.ports[port] = conn.ID
+	m.portByID[conn.ID] = port
+	m.mu.Unlock()
+	return port, nil
+}
+
+func (m *RuntimeManager) tryReservePort(connectionID string, port int) (bool, error) {
+	if port <= 0 {
+		return false, fmt.Errorf("local port must be positive")
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if existingID, ok := m.ports[port]; ok && existingID != connectionID {
+		return false, nil
+	}
+	m.ports[port] = connectionID
+	m.portByID[connectionID] = port
+	return true, nil
+}
+
+func (m *RuntimeManager) cleanupStartFailure(connectionID string, reservedPort int) {
+	m.mu.Lock()
+	delete(m.tunnels, connectionID)
+	delete(m.cancel, connectionID)
+	if port, ok := m.portByID[connectionID]; ok {
+		delete(m.ports, port)
+		delete(m.portByID, connectionID)
+	}
+	if reservedPort > 0 {
+		delete(m.ports, reservedPort)
+	}
+	m.mu.Unlock()
+}
+
+func (m *RuntimeManager) releaseReservation(connectionID string, port int) {
+	if port <= 0 {
+		return
+	}
+
+	m.mu.Lock()
+	if existingID, ok := m.ports[port]; ok && existingID == connectionID {
+		delete(m.ports, port)
+	}
+	if reservedPort, ok := m.portByID[connectionID]; ok && reservedPort == port {
+		delete(m.portByID, connectionID)
+	}
+	m.mu.Unlock()
+}
+
+func isAddrInUseError(err error) bool {
+	return errors.Is(err, syscall.EADDRINUSE)
 }

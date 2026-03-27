@@ -30,10 +30,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("load agent config: %v", err)
 	}
+	rangeStart, rangeEnd, err := config.ParsePortRange(cfg.PortRange)
+	if err != nil {
+		log.Fatalf("parse agent port range: %v", err)
+	}
 	cfg.ID = resolveAgentID(cfg.ID, cfg.Name)
 	log := logger.New("agent")
 	client := agentservice.NewAPIClient(cfg.ControlPlaneURL)
-	runtime := tunnel.NewRuntimeManager(cfg.BindAddr)
+	runtime := tunnel.NewRuntimeManager(cfg.BindAddr, rangeStart, rangeEnd)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
