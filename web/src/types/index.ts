@@ -23,6 +23,7 @@ export type Connection = {
   mode: string;
   agentId: string;
   localPort: number;
+  activeLocalPort: number;
   status: string;
   lastError?: string;
   jump: {

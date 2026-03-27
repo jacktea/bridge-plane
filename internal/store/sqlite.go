@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	sqliteSchemaVersion     = 1
+	sqliteSchemaVersion     = 2
 	sqliteRecoveryErrorText = "control plane restarted; runtime state unknown"
 )
 
@@ -82,10 +82,25 @@ func (s *SQLiteStore) migrate() error {
 	if version > sqliteSchemaVersion {
 		return fmt.Errorf("unsupported sqlite schema version %d", version)
 	}
-	if version == sqliteSchemaVersion {
-		return nil
+	for version < sqliteSchemaVersion {
+		switch version {
+		case 0:
+			if err := s.migrateV0ToV1(); err != nil {
+				return err
+			}
+		case 1:
+			if err := s.migrateV1ToV2(); err != nil {
+				return err
+			}
+		default:
+			return fmt.Errorf("unsupported sqlite schema version %d", version)
+		}
+		version++
 	}
+	return nil
+}
 
+func (s *SQLiteStore) migrateV0ToV1() error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("begin sqlite migration: %w", err)
@@ -164,7 +179,7 @@ func (s *SQLiteStore) migrate() error {
 			target TEXT NOT NULL,
 			time TEXT NOT NULL
 		)`,
-		fmt.Sprintf("PRAGMA user_version = %d", sqliteSchemaVersion),
+		`PRAGMA user_version = 1`,
 	}
 	for _, stmt := range statements {
 		if _, err := tx.Exec(stmt); err != nil {
@@ -173,6 +188,25 @@ func (s *SQLiteStore) migrate() error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit sqlite migration: %w", err)
+	}
+	return nil
+}
+
+func (s *SQLiteStore) migrateV1ToV2() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("begin sqlite migration v1->v2: %w", err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`ALTER TABLE connections ADD COLUMN active_local_port INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return fmt.Errorf("execute sqlite migration v1->v2: %w", err)
+	}
+	if _, err := tx.Exec(`PRAGMA user_version = 2`); err != nil {
+		return fmt.Errorf("finalize sqlite migration v1->v2: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit sqlite migration v1->v2: %w", err)
 	}
 	return nil
 }
@@ -211,7 +245,7 @@ func (s *SQLiteStore) recoverRuntimeState() error {
 	}
 	if _, err := tx.Exec(
 		`UPDATE connections
-		 SET status = 'error', local_port = 0, last_error = ?, updated_at = ?
+		 SET status = 'error', active_local_port = 0, last_error = ?, updated_at = ?
 		 WHERE status IN ('starting', 'stopping', 'running')`,
 		sqliteRecoveryErrorText,
 		now,
@@ -269,11 +303,11 @@ func (s *SQLiteStore) ListUsers() []User {
 	}
 	defer rows.Close()
 
-	var users []User
+	users := make([]User, 0)
 	for rows.Next() {
 		var user User
 		if err := rows.Scan(&user.ID, &user.Username, &user.Password, &user.Role); err != nil {
-			return nil
+			return users
 		}
 		users = append(users, user)
 	}
@@ -292,8 +326,8 @@ func (s *SQLiteStore) CreateConnection(conn Connection) error {
 			id, name, transport, mode,
 			jump_host, jump_port, jump_user, jump_auth_type, jump_password, jump_key_path, jump_secret_id, jump_private_key, jump_passphrase,
 			target_host, target_port, target_label,
-			agent_id, local_port, status, last_error, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			agent_id, local_port, active_local_port, status, last_error, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		conn.ID,
 		conn.Name,
 		conn.Transport,
@@ -312,6 +346,7 @@ func (s *SQLiteStore) CreateConnection(conn Connection) error {
 		conn.Target.Label,
 		conn.AgentID,
 		conn.LocalPort,
+		conn.ActiveLocalPort,
 		conn.Status,
 		conn.LastError,
 		formatTime(conn.CreatedAt),
@@ -335,7 +370,7 @@ func (s *SQLiteStore) UpdateConnection(conn Connection) error {
 			name = ?, transport = ?, mode = ?,
 			jump_host = ?, jump_port = ?, jump_user = ?, jump_auth_type = ?, jump_password = ?, jump_key_path = ?, jump_secret_id = ?, jump_private_key = ?, jump_passphrase = ?,
 			target_host = ?, target_port = ?, target_label = ?,
-			agent_id = ?, local_port = ?, status = ?, last_error = ?, updated_at = ?
+			agent_id = ?, local_port = ?, active_local_port = ?, status = ?, last_error = ?, updated_at = ?
 		 WHERE id = ?`,
 		conn.Name,
 		conn.Transport,
@@ -354,6 +389,7 @@ func (s *SQLiteStore) UpdateConnection(conn Connection) error {
 		conn.Target.Label,
 		conn.AgentID,
 		conn.LocalPort,
+		conn.ActiveLocalPort,
 		conn.Status,
 		conn.LastError,
 		formatTime(conn.UpdatedAt),
@@ -369,11 +405,11 @@ func (s *SQLiteStore) ListConnections() []Connection {
 	}
 	defer rows.Close()
 
-	var connections []Connection
+	connections := make([]Connection, 0)
 	for rows.Next() {
 		conn, err := scanConnectionRows(rows)
 		if err != nil {
-			return nil
+			return connections
 		}
 		connections = append(connections, conn)
 	}
@@ -436,11 +472,11 @@ func (s *SQLiteStore) ListSecrets() []Secret {
 	}
 	defer rows.Close()
 
-	var secrets []Secret
+	secrets := make([]Secret, 0)
 	for rows.Next() {
 		secret, err := scanSecretRows(rows)
 		if err != nil {
-			return nil
+			return secrets
 		}
 		secrets = append(secrets, secret)
 	}
@@ -479,12 +515,12 @@ func (s *SQLiteStore) ListAudit() []AuditLog {
 	}
 	defer rows.Close()
 
-	var entries []AuditLog
+	entries := make([]AuditLog, 0)
 	for rows.Next() {
 		var entry AuditLog
 		var rawTime string
 		if err := rows.Scan(&entry.UserID, &entry.Action, &entry.Target, &rawTime); err != nil {
-			return nil
+			return entries
 		}
 		entry.Time = parseTime(rawTime)
 		entries = append(entries, entry)
@@ -615,15 +651,39 @@ func (s *SQLiteStore) ListAgents() []Agent {
 	}
 	defer rows.Close()
 
-	var agents []Agent
+	agents := make([]Agent, 0)
 	for rows.Next() {
 		agent, err := scanAgentRows(rows)
 		if err != nil {
-			return nil
+			return agents
 		}
 		agents = append(agents, agent)
 	}
 	return agents
+}
+
+func (s *SQLiteStore) DeleteAgent(id string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.Exec(`DELETE FROM tasks WHERE agent_id = ?`, id); err != nil {
+		return err
+	}
+	result, err := tx.Exec(`DELETE FROM agents WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return errors.New("agent not found")
+	}
+	return tx.Commit()
 }
 
 func (s *SQLiteStore) MarkAgentsOffline(before time.Time) []Agent {
@@ -734,20 +794,21 @@ func (s *SQLiteStore) UpdateTaskResult(taskID, status string, localPort int, err
 		switch status {
 		case "running":
 			conn.Status = "running"
-			conn.LocalPort = localPort
+			conn.ActiveLocalPort = localPort
 			conn.LastError = ""
 		case "stopped":
 			conn.Status = "stopped"
-			conn.LocalPort = 0
+			conn.ActiveLocalPort = 0
 			conn.LastError = ""
 		case "error":
 			conn.Status = "error"
+			conn.ActiveLocalPort = 0
 			conn.LastError = errMsg
 		}
 		conn.UpdatedAt = time.Now().UTC()
 		if _, err := tx.Exec(
-			`UPDATE connections SET local_port = ?, status = ?, last_error = ?, updated_at = ? WHERE id = ?`,
-			conn.LocalPort,
+			`UPDATE connections SET active_local_port = ?, status = ?, last_error = ?, updated_at = ? WHERE id = ?`,
+			conn.ActiveLocalPort,
 			conn.Status,
 			conn.LastError,
 			formatTime(conn.UpdatedAt),
@@ -772,7 +833,7 @@ const connectionSelectSQL = `SELECT
 	id, name, transport, mode,
 	jump_host, jump_port, jump_user, jump_auth_type, jump_password, jump_key_path, jump_secret_id, jump_private_key, jump_passphrase,
 	target_host, target_port, target_label,
-	agent_id, local_port, status, last_error, created_at, updated_at
+	agent_id, local_port, active_local_port, status, last_error, created_at, updated_at
 FROM connections`
 
 const taskSelectSQL = `SELECT id, agent_id, type, connection_id, connection_json, status, local_port, error, created_at, updated_at FROM tasks`
@@ -820,6 +881,7 @@ func scanConnectionRows(row scanner) (Connection, error) {
 		&conn.Target.Label,
 		&conn.AgentID,
 		&conn.LocalPort,
+		&conn.ActiveLocalPort,
 		&conn.Status,
 		&conn.LastError,
 		&createdAt,

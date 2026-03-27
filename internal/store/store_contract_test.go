@@ -93,11 +93,12 @@ func runConnectionStoreContract(t *testing.T, st Store) {
 	}
 	conn.Status = "running"
 	conn.LocalPort = 19090
+	conn.ActiveLocalPort = 19090
 	if err := st.UpdateConnection(conn); err != nil {
 		t.Fatalf("UpdateConnection() error = %v", err)
 	}
 	updated, ok := st.GetConnection("conn-1")
-	if !ok || updated.Status != "running" || updated.LocalPort != 19090 {
+	if !ok || updated.Status != "running" || updated.LocalPort != 19090 || updated.ActiveLocalPort != 19090 {
 		t.Fatalf("updated connection got %+v ok=%v", updated, ok)
 	}
 	items := st.ListConnections()
@@ -195,14 +196,14 @@ func runAgentTaskAuditContract(t *testing.T, st Store) {
 		t.Fatalf("UpdateTaskResult(running) error = %v", err)
 	}
 	updatedConn, ok := st.GetConnection(conn.ID)
-	if !ok || updatedConn.Status != "running" || updatedConn.LocalPort != 20001 {
+	if !ok || updatedConn.Status != "running" || updatedConn.LocalPort != 0 || updatedConn.ActiveLocalPort != 20001 {
 		t.Fatalf("connection after running got %+v ok=%v", updatedConn, ok)
 	}
 	if _, err := st.UpdateTaskResult(task.ID, "error", 0, "boom"); err != nil {
 		t.Fatalf("UpdateTaskResult(error) error = %v", err)
 	}
 	updatedConn, ok = st.GetConnection(conn.ID)
-	if !ok || updatedConn.Status != "error" || updatedConn.LastError != "boom" {
+	if !ok || updatedConn.Status != "error" || updatedConn.ActiveLocalPort != 0 || updatedConn.LastError != "boom" {
 		t.Fatalf("connection after error got %+v ok=%v", updatedConn, ok)
 	}
 
@@ -233,5 +234,12 @@ func runAgentTaskAuditContract(t *testing.T, st Store) {
 	offline := st.MarkAgentsOffline(time.Unix(1, 0).UTC())
 	if len(offline) == 0 || offline[0].Status != "offline" {
 		t.Fatalf("MarkAgentsOffline() got %+v", offline)
+	}
+
+	if err := st.DeleteAgent("agent-1"); err != nil {
+		t.Fatalf("DeleteAgent() error = %v", err)
+	}
+	if _, ok := st.GetAgent("agent-1"); ok {
+		t.Fatalf("expected deleted agent")
 	}
 }

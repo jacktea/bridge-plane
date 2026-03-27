@@ -286,6 +286,22 @@ func (s *MemoryStore) ListAgents() []Agent {
 	return agents
 }
 
+func (s *MemoryStore) DeleteAgent(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.agents[id]; !exists {
+		return errors.New("agent not found")
+	}
+	delete(s.agents, id)
+	for taskID, task := range s.tasks {
+		if task.AgentID == id {
+			delete(s.tasks, taskID)
+		}
+	}
+	return nil
+}
+
 func (s *MemoryStore) MarkAgentsOffline(before time.Time) []Agent {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -361,14 +377,15 @@ func (s *MemoryStore) UpdateTaskResult(taskID, status string, localPort int, err
 		switch status {
 		case "running":
 			conn.Status = "running"
-			conn.LocalPort = localPort
+			conn.ActiveLocalPort = localPort
 			conn.LastError = ""
 		case "stopped":
 			conn.Status = "stopped"
-			conn.LocalPort = 0
+			conn.ActiveLocalPort = 0
 			conn.LastError = ""
 		case "error":
 			conn.Status = "error"
+			conn.ActiveLocalPort = 0
 			conn.LastError = errMsg
 		}
 		conn.UpdatedAt = time.Now().UTC()

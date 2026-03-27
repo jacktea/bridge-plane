@@ -38,14 +38,15 @@ func TestSQLiteStorePersistsDataAcrossReopenAndRecoversRuntimeState(t *testing.T
 		t.Fatalf("OpenSQLiteStore() error = %v", err)
 	}
 	if err := st.CreateConnection(store.Connection{
-		ID:        "conn-1",
-		Name:      "api",
-		Transport: store.ConnectionTransportTCP,
-		Mode:      store.ConnectionModeDirect,
-		Target:    store.TargetConfig{Host: "127.0.0.1", Port: 8080},
-		AgentID:   "agent-1",
-		Status:    "running",
-		LocalPort: 19090,
+		ID:              "conn-1",
+		Name:            "api",
+		Transport:       store.ConnectionTransportTCP,
+		Mode:            store.ConnectionModeDirect,
+		Target:          store.TargetConfig{Host: "127.0.0.1", Port: 8080},
+		AgentID:         "agent-1",
+		Status:          "running",
+		LocalPort:       19090,
+		ActiveLocalPort: 19090,
 	}); err != nil {
 		t.Fatalf("CreateConnection() error = %v", err)
 	}
@@ -83,7 +84,7 @@ func TestSQLiteStorePersistsDataAcrossReopenAndRecoversRuntimeState(t *testing.T
 		t.Fatalf("recovered agent got %+v ok=%v", agent, ok)
 	}
 	conn, ok := reopened.GetConnection("conn-1")
-	if !ok || conn.Status != "error" || conn.LocalPort != 0 || conn.LastError != "control plane restarted; runtime state unknown" {
+	if !ok || conn.Status != "error" || conn.LocalPort != 19090 || conn.ActiveLocalPort != 0 || conn.LastError != "control plane restarted; runtime state unknown" {
 		t.Fatalf("recovered connection got %+v ok=%v", conn, ok)
 	}
 	task, ok := reopened.GetTask("task-1")
@@ -183,7 +184,7 @@ func TestSQLiteServiceIntegration(t *testing.T) {
 	}
 
 	updatedConn, ok := st.GetConnection(connection.ID)
-	if !ok || updatedConn.Status != "running" || updatedConn.LocalPort != 20080 {
+	if !ok || updatedConn.Status != "running" || updatedConn.LocalPort != 0 || updatedConn.ActiveLocalPort != 20080 {
 		t.Fatalf("updated connection got %+v ok=%v", updatedConn, ok)
 	}
 }

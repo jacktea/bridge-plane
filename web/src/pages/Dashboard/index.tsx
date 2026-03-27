@@ -1,7 +1,7 @@
 import React from "react";
 import { Connection, Agent } from "../../types";
 import { translations } from "../../i18n";
-import { getAgentByID, getBindAddress, getAccessAddress } from "../../utils/helpers";
+import { getAgentByID, getAccessAddress } from "../../utils/helpers";
 
 interface DashboardProps {
   connections: Connection[];
@@ -31,15 +31,15 @@ export function Dashboard({
       <div className="stats">
         <article>
           <span>{t("statsConnections")}</span>
-          <strong>{connections.length}</strong>
+          <strong>{(connections || []).length}</strong>
         </article>
         <article>
           <span>{t("statsOnlineAgents")}</span>
-          <strong>{agents.filter((agent) => agent.status === "online").length}</strong>
+          <strong>{(agents || []).filter((agent) => agent.status === "online").length}</strong>
         </article>
         <article>
           <span>{t("statsRunningTunnels")}</span>
-          <strong>{connections.filter((connection) => connection.status === "running").length}</strong>
+          <strong>{(connections || []).filter((connection) => connection.status === "running").length}</strong>
         </article>
       </div>
       <section className="panel" style={{ padding: 0 }}>
@@ -49,14 +49,13 @@ export function Dashboard({
               <th>{t("colName")}</th>
               <th>{t("colAgent")}</th>
               <th>{t("colStatus")}</th>
-              <th>{t("colBindAddr")}</th>
               <th>{t("colAccessAddr")}</th>
               <th>{t("colTarget")}</th>
               <th>{t("colAction")}</th>
             </tr>
           </thead>
           <tbody>
-            {connections.map((connection) => {
+            {(connections || []).map((connection) => {
               const agent = getAgentByID(agents, connection.agentId);
               const statusKey = ("status" + connection.status.charAt(0).toUpperCase() + connection.status.slice(1)) as keyof typeof translations.en;
               const displayStatus = t(statusKey) || connection.status;
@@ -74,8 +73,7 @@ export function Dashboard({
                   <td>
                     <span className={`status ${connection.status}`}>{displayStatus}</span>
                   </td>
-                  <td style={{ fontFamily: "monospace" }}>{connection.localPort ? `${getBindAddress(agent)}:${connection.localPort}` : "-"}</td>
-                  <td style={{ fontFamily: "monospace" }}>{getAccessAddress(agent, connection.localPort, t)}</td>
+                  <td style={{ fontFamily: "monospace" }}>{getAccessAddress(agent, connection.activeLocalPort, t)}</td>
                   <td style={{ fontFamily: "monospace" }}>
                     {connection.target.host}:{connection.target.port}
                   </td>

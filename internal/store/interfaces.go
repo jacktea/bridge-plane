@@ -40,6 +40,7 @@ type AgentStore interface {
 	SetAgentStatus(agentID, status string) (Agent, error)
 	GetAgent(id string) (Agent, bool)
 	ListAgents() []Agent
+	DeleteAgent(id string) error
 	MarkAgentsOffline(before time.Time) []Agent
 }
 

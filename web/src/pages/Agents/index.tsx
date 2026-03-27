@@ -5,10 +5,13 @@ import { translations, Language } from "../../i18n";
 interface AgentsProps {
   agents: Agent[];
   lang: Language;
+  loading: boolean;
+  canDeleteAgents: boolean;
   t: (key: keyof typeof translations.en) => string;
+  deleteAgent: (id: string) => Promise<void>;
 }
 
-export function Agents({ agents, lang, t }: AgentsProps) {
+export function Agents({ agents, lang, loading, canDeleteAgents, t, deleteAgent }: AgentsProps) {
   return (
     <section className="panel" style={{ padding: 0 }}>
       <table style={{ margin: 0 }}>
@@ -21,6 +24,7 @@ export function Agents({ agents, lang, t }: AgentsProps) {
             <th>{t("colBindAddr")}</th>
             <th>{t("colStatus")}</th>
             <th>{t("colLastSeen")}</th>
+            <th>{t("colAction")}</th>
           </tr>
         </thead>
         <tbody>
@@ -41,6 +45,15 @@ export function Agents({ agents, lang, t }: AgentsProps) {
                 </td>
                 <td style={{ color: "var(--muted)", fontSize: "0.85rem" }}>
                   {new Date(agent.lastSeen).toLocaleString(lang === "zh" ? "zh-CN" : "en-US")}
+                </td>
+                <td>
+                  {canDeleteAgents && agent.status === "offline" ? (
+                    <button className="ghost" style={{ color: "var(--danger)" }} disabled={loading} onClick={() => void deleteAgent(agent.id)}>
+                      {t("actionDelete")}
+                    </button>
+                  ) : (
+                    <span style={{ color: "var(--muted)" }}>-</span>
+                  )}
                 </td>
               </tr>
             );

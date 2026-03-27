@@ -11,8 +11,13 @@ type TokenIssuer interface {
 	IssueAgentToken(agent store.Agent) (string, error)
 }
 
+type agentStore interface {
+	store.AgentTaskStore
+	store.ConnectionStore
+}
+
 type Service struct {
-	store       store.AgentTaskStore
+	store       agentStore
 	tokenIssuer TokenIssuer
 }
 
@@ -31,7 +36,7 @@ type TaskReport struct {
 	Error     string `json:"error"`
 }
 
-func NewService(store store.AgentTaskStore, tokenIssuer TokenIssuer) *Service {
+func NewService(store agentStore, tokenIssuer TokenIssuer) *Service {
 	return &Service{store: store, tokenIssuer: tokenIssuer}
 }
 
@@ -67,6 +72,22 @@ func (s *Service) List() []store.Agent {
 
 func (s *Service) Get(agentID string) (store.Agent, bool) {
 	return s.store.GetAgent(agentID)
+}
+
+func (s *Service) Delete(agentID string) error {
+	agent, ok := s.store.GetAgent(agentID)
+	if !ok {
+		return errors.New("agent not found")
+	}
+	if agent.Status != "offline" {
+		return errors.New("only offline agents can be deleted")
+	}
+	for _, conn := range s.store.ListConnections() {
+		if conn.AgentID == agentID {
+			return errors.New("agent is still referenced by existing connections")
+		}
+	}
+	return s.store.DeleteAgent(agentID)
 }
 
 func (s *Service) EnqueueTask(agentID, taskType string, conn store.Connection) (store.AgentTask, error) {

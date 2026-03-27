@@ -64,6 +64,7 @@ func (s *Server) rootHandler() http.Handler {
 	mux.Handle("/api/secrets/", s.auth.Middleware(http.HandlerFunc(s.handleSecretActions)))
 	mux.HandleFunc("/api/agents/register", s.handleAgentRegister)
 	mux.Handle("/api/agents", s.auth.Middleware(http.HandlerFunc(s.handleAgents)))
+	mux.Handle("/api/agents/", s.auth.Middleware(http.HandlerFunc(s.handleAgentActions)))
 	mux.Handle("/api/agents/heartbeat", s.auth.Middleware(http.HandlerFunc(s.handleAgentHeartbeat)))
 	mux.Handle("/api/agents/offline", s.auth.Middleware(http.HandlerFunc(s.handleAgentOffline)))
 	mux.Handle("/api/agents/poll", s.auth.Middleware(http.HandlerFunc(s.handleAgentPoll)))
@@ -430,6 +431,28 @@ func (s *Server) handleAgents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.agent.List())
+}
+
+func (s *Server) handleAgentActions(w http.ResponseWriter, r *http.Request) {
+	agentID := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/agents/"), "/")
+	if agentID == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodDelete {
+		methodNotAllowed(w)
+		return
+	}
+	identity, ok := s.requireUserPermission(w, r, "agent:delete")
+	if !ok {
+		return
+	}
+	if err := s.agent.Delete(agentID); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit.Record(identity.Subject, "agent:delete", agentID)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request) {

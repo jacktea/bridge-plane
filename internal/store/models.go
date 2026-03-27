@@ -39,18 +39,19 @@ type TargetConfig struct {
 }
 
 type Connection struct {
-	ID        string       `json:"id"`
-	Name      string       `json:"name"`
-	Transport string       `json:"transport"`
-	Mode      string       `json:"mode"`
-	Jump      JumpConfig   `json:"jump"`
-	Target    TargetConfig `json:"target"`
-	AgentID   string       `json:"agentId"`
-	LocalPort int          `json:"localPort"`
-	Status    string       `json:"status"`
-	LastError string       `json:"lastError,omitempty"`
-	CreatedAt time.Time    `json:"createdAt"`
-	UpdatedAt time.Time    `json:"updatedAt"`
+	ID              string       `json:"id"`
+	Name            string       `json:"name"`
+	Transport       string       `json:"transport"`
+	Mode            string       `json:"mode"`
+	Jump            JumpConfig   `json:"jump"`
+	Target          TargetConfig `json:"target"`
+	AgentID         string       `json:"agentId"`
+	LocalPort       int          `json:"localPort"`
+	ActiveLocalPort int          `json:"activeLocalPort"`
+	Status          string       `json:"status"`
+	LastError       string       `json:"lastError,omitempty"`
+	CreatedAt       time.Time    `json:"createdAt"`
+	UpdatedAt       time.Time    `json:"updatedAt"`
 }
 
 func NormalizeConnectionMode(mode string) string {

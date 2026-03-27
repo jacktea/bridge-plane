@@ -95,6 +95,7 @@ func (s *ConnectionService) Update(userID, connectionID string, updates store.Co
 	conn.Target = updates.Target
 	conn.AgentID = updates.AgentID
 	conn.LocalPort = updates.LocalPort
+	conn.ActiveLocalPort = 0
 	conn.Status = "stopped"
 	conn.LastError = ""
 	if err := s.store.UpdateConnection(conn); err != nil {

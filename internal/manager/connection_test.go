@@ -231,6 +231,9 @@ func TestUpdateConnectionRejectsActiveAndPersistsEditableFields(t *testing.T) {
 	if updated.Status != "stopped" || updated.LastError != "" {
 		t.Fatalf("expected update to reset status, got %+v", updated)
 	}
+	if updated.ActiveLocalPort != 0 {
+		t.Fatalf("expected update to clear active local port, got %+v", updated)
+	}
 }
 
 func TestDeleteConnectionRejectsActiveAndRemovesStoppedConnection(t *testing.T) {

@@ -71,6 +71,7 @@ export function App() {
   const [confirmModal, setConfirmModal] = useState<{ title: string; onConfirm?: () => void } | null>(null);
 
   const canManageSecrets = me?.role === "admin" || me?.role === "dev";
+  const canDeleteAgents = me?.role === "admin" || me?.role === "dev";
 
   const authenticated = Boolean(token);
   const editingConnectionId = useMemo(() => {
@@ -78,7 +79,7 @@ export function App() {
     return match?.[1] || "";
   }, [route]);
   const editingConnection = useMemo(
-    () => connections.find((connection) => connection.id === editingConnectionId) || null,
+    () => (connections || []).find((connection) => connection.id === editingConnectionId) || null,
     [connections, editingConnectionId],
   );
   const isEditingConnection = Boolean(editingConnectionId);
@@ -123,10 +124,10 @@ export function App() {
           ? await api<Secret[]>("/api/secrets", "GET", undefined, activeToken)
           : [];
       setMe(currentUser);
-      setConnections(connectionList);
-      setSecrets(secretList);
-      setAgents(agentList);
-      setAuditLogs(auditList);
+      setConnections(connectionList || []);
+      setSecrets(secretList || []);
+      setAgents(agentList || []);
+      setAuditLogs(auditList || []);
       setMessage("");
     } catch (error) {
       const text = error instanceof Error ? error.message : "Unknown error";
@@ -198,6 +199,23 @@ export function App() {
           await refreshAll();
         } catch (error) {
           setMessage(error instanceof Error ? error.message : "Delete failed");
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  }
+
+  async function deleteAgent(id: string) {
+    setConfirmModal({
+      title: t("deleteConfirm"),
+      onConfirm: async () => {
+        try {
+          setLoading(true);
+          await api(`/api/agents/${id}`, "DELETE", undefined, token);
+          await refreshAll();
+        } catch (error) {
+          setMessage(error instanceof Error ? error.message : "Delete agent failed");
         } finally {
           setLoading(false);
         }
@@ -348,7 +366,9 @@ export function App() {
         />
       ) : null}
 
-      {route === "/agents" ? <Agents agents={agents} lang={lang} t={t} /> : null}
+      {route === "/agents" ? (
+        <Agents agents={agents} lang={lang} loading={loading} canDeleteAgents={canDeleteAgents} t={t} deleteAgent={deleteAgent} />
+      ) : null}
 
       {route === "/audit" ? <Audit auditLogs={auditLogs} lang={lang} t={t} /> : null}
 

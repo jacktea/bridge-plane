@@ -15,6 +15,7 @@ var rolePermissions = map[string]map[string]struct{}{
 		"secret:list":       {},
 		"secret:delete":     {},
 		"agent:list":        {},
+		"agent:delete":      {},
 		"audit:list":        {},
 	},
 	"readonly": {

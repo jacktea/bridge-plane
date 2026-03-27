@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -98,6 +99,45 @@ func TestHandlerAppliesContentPathToAPIAndStaticFiles(t *testing.T) {
 	}
 }
 
+func TestDeleteOfflineAgentAPI(t *testing.T) {
+	handler := newTestServerHandler(t, "")
+	userToken := loginTestUser(t, handler)
+	onlineToken := registerAgent(t, handler, "agent-online")
+	offlineToken := registerAgent(t, handler, "agent-offline")
+
+	onlineDeleteReq := httptest.NewRequest(http.MethodDelete, "/api/agents/agent-online", nil)
+	onlineDeleteReq.Header.Set("Authorization", "Bearer "+userToken)
+	onlineDeleteResp := httptest.NewRecorder()
+	handler.ServeHTTP(onlineDeleteResp, onlineDeleteReq)
+	if onlineDeleteResp.Code != http.StatusBadRequest || !strings.Contains(onlineDeleteResp.Body.String(), "only offline agents can be deleted") {
+		t.Fatalf("expected online agent delete rejection, got %d %s", onlineDeleteResp.Code, onlineDeleteResp.Body.String())
+	}
+
+	offlineReq := httptest.NewRequest(http.MethodPost, "/api/agents/offline", bytes.NewBufferString(`{}`))
+	offlineReq.Header.Set("Authorization", "Bearer "+offlineToken)
+	offlineResp := httptest.NewRecorder()
+	handler.ServeHTTP(offlineResp, offlineReq)
+	if offlineResp.Code != http.StatusOK {
+		t.Fatalf("expected offline request success, got %d %s", offlineResp.Code, offlineResp.Body.String())
+	}
+
+	deleteReq := httptest.NewRequest(http.MethodDelete, "/api/agents/agent-offline", nil)
+	deleteReq.Header.Set("Authorization", "Bearer "+userToken)
+	deleteResp := httptest.NewRecorder()
+	handler.ServeHTTP(deleteResp, deleteReq)
+	if deleteResp.Code != http.StatusOK {
+		t.Fatalf("expected offline agent deletion, got %d %s", deleteResp.Code, deleteResp.Body.String())
+	}
+
+	heartbeatReq := httptest.NewRequest(http.MethodPost, "/api/agents/heartbeat", bytes.NewBufferString(`{}`))
+	heartbeatReq.Header.Set("Authorization", "Bearer "+onlineToken)
+	heartbeatResp := httptest.NewRecorder()
+	handler.ServeHTTP(heartbeatResp, heartbeatReq)
+	if heartbeatResp.Code != http.StatusOK {
+		t.Fatalf("expected untouched online agent heartbeat success, got %d %s", heartbeatResp.Code, heartbeatResp.Body.String())
+	}
+}
+
 func newTestServerHandler(t *testing.T, contentPath string) http.Handler {
 	t.Helper()
 
@@ -144,4 +184,42 @@ func newTestServerHandler(t *testing.T, contentPath string) http.Handler {
 	}, memStore, authSvc, auditSvc, agentSvc, secretSvc, connSvc, logger.New("test"))
 
 	return server.Handler()
+}
+
+func loginTestUser(t *testing.T, handler http.Handler) string {
+	t.Helper()
+
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"username":"admin","password":"admin123"}`))
+	loginReq.Header.Set("Content-Type", "application/json")
+	loginResp := httptest.NewRecorder()
+	handler.ServeHTTP(loginResp, loginReq)
+	if loginResp.Code != http.StatusOK {
+		t.Fatalf("login failed: %d %s", loginResp.Code, loginResp.Body.String())
+	}
+	var payload struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(loginResp.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode login response: %v", err)
+	}
+	return payload.Token
+}
+
+func registerAgent(t *testing.T, handler http.Handler, agentID string) string {
+	t.Helper()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/agents/register", bytes.NewBufferString(`{"id":"`+agentID+`","name":"edge","version":"1.0.0","bootstrapToken":"agent-bootstrap-token"}`))
+	req.Header.Set("Content-Type", "application/json")
+	resp := httptest.NewRecorder()
+	handler.ServeHTTP(resp, req)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("register agent %s failed: %d %s", agentID, resp.Code, resp.Body.String())
+	}
+	var payload struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(resp.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode register response: %v", err)
+	}
+	return payload.Token
 }
