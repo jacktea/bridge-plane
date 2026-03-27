@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,6 +45,14 @@ func NewServer(cfg config.ServerConfig, users store.UserStore, authService *auth
 }
 
 func (s *Server) Handler() http.Handler {
+	root := s.rootHandler()
+	if s.config.ContentPath != "" {
+		root = s.withContentPath(root)
+	}
+	return s.withCORS(root)
+}
+
+func (s *Server) rootHandler() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/api/login", s.handleLogin)
@@ -62,27 +71,70 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/api/audit", s.auth.Middleware(http.HandlerFunc(s.handleAudit)))
 
 	if info, err := os.Stat(s.config.WebDir); err == nil && info.IsDir() {
-		webDir := s.config.WebDir
-		mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, "/api/") {
-				http.NotFound(w, r)
-				return
-			}
-			clean := filepath.Clean(r.URL.Path)
-			if clean == "." || clean == "/" {
-				http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
-				return
-			}
-			target := filepath.Join(webDir, strings.TrimPrefix(clean, "/"))
-			if _, err := os.Stat(target); err != nil {
-				http.ServeFile(w, r, filepath.Join(webDir, "index.html"))
-				return
-			}
-			http.ServeFile(w, r, target)
-		})
+		mux.HandleFunc("/", s.handleStatic)
 	}
 
-	return s.withCORS(mux)
+	return mux
+}
+
+func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api/") {
+		http.NotFound(w, r)
+		return
+	}
+	clean := filepath.Clean(r.URL.Path)
+	if clean == "." || clean == "/" {
+		http.ServeFile(w, r, filepath.Join(s.config.WebDir, "index.html"))
+		return
+	}
+	target := filepath.Join(s.config.WebDir, strings.TrimPrefix(clean, "/"))
+	if _, err := os.Stat(target); err != nil {
+		http.ServeFile(w, r, filepath.Join(s.config.WebDir, "index.html"))
+		return
+	}
+	http.ServeFile(w, r, target)
+}
+
+func (s *Server) withContentPath(next http.Handler) http.Handler {
+	contentPath := s.config.ContentPath
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == contentPath:
+			redirectTarget := contentPath + "/"
+			if rawQuery := r.URL.RawQuery; rawQuery != "" {
+				redirectTarget = contentPath + "/?" + rawQuery
+			}
+			http.Redirect(w, r, redirectTarget, http.StatusPermanentRedirect)
+			return
+		case !strings.HasPrefix(r.URL.Path, contentPath+"/"):
+			http.NotFound(w, r)
+			return
+		}
+
+		trimmedPath := strings.TrimPrefix(r.URL.Path, contentPath)
+		if trimmedPath == "" {
+			trimmedPath = "/"
+		}
+
+		cloned := r.Clone(r.Context())
+		cloned.URL = cloneURL(r.URL)
+		cloned.URL.Path = trimmedPath
+		if cloned.URL.RawPath != "" && strings.HasPrefix(cloned.URL.RawPath, contentPath) {
+			cloned.URL.RawPath = strings.TrimPrefix(cloned.URL.RawPath, contentPath)
+			if cloned.URL.RawPath == "" {
+				cloned.URL.RawPath = "/"
+			}
+		}
+		next.ServeHTTP(w, cloned)
+	})
+}
+
+func cloneURL(src *url.URL) *url.URL {
+	if src == nil {
+		return &url.URL{}
+	}
+	cloned := *src
+	return &cloned
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	stdpath "path"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ type ServerConfig struct {
 	AgentOfflineAfter   time.Duration `mapstructure:"agent_offline_after"`
 	ServerWaitTimeout   time.Duration `mapstructure:"server_wait_timeout"`
 	WebDir              string        `mapstructure:"web_dir"`
+	ContentPath         string        `mapstructure:"content_path"`
 	StoreBackend        string        `mapstructure:"store_backend"`
 	SQLitePath          string        `mapstructure:"sqlite_path"`
 }
@@ -58,9 +60,15 @@ func LoadServerConfig(configFile string) (ServerConfig, error) {
 		AgentOfflineAfter:   v.GetDuration("agent_offline_after"),
 		ServerWaitTimeout:   v.GetDuration("server_wait_timeout"),
 		WebDir:              v.GetString("web_dir"),
+		ContentPath:         strings.TrimSpace(v.GetString("content_path")),
 		StoreBackend:        v.GetString("store_backend"),
 		SQLitePath:          strings.TrimSpace(v.GetString("sqlite_path")),
 	}
+	contentPath, err := NormalizeContentPath(cfg.ContentPath)
+	if err != nil {
+		return ServerConfig{}, err
+	}
+	cfg.ContentPath = contentPath
 	return cfg, validateServerConfig(cfg)
 }
 
@@ -113,6 +121,7 @@ func bindServerEnv(v *viper.Viper) {
 	mustBindEnv(v, "agent_offline_after", "BRIDGEPLANE_AGENT_OFFLINE_AFTER")
 	mustBindEnv(v, "server_wait_timeout", "BRIDGEPLANE_SERVER_WAIT_TIMEOUT")
 	mustBindEnv(v, "web_dir", "BRIDGEPLANE_WEB_DIR")
+	mustBindEnv(v, "content_path", "BRIDGEPLANE_SERVER_CONTENT_PATH")
 	mustBindEnv(v, "store_backend", "BRIDGEPLANE_SERVER_STORE_BACKEND")
 	mustBindEnv(v, "sqlite_path", "BRIDGEPLANE_SERVER_SQLITE_PATH")
 }
@@ -168,6 +177,7 @@ func setServerDefaults(v *viper.Viper) {
 	v.SetDefault("agent_offline_after", "30s")
 	v.SetDefault("server_wait_timeout", "12s")
 	v.SetDefault("web_dir", "web/dist")
+	v.SetDefault("content_path", "")
 	v.SetDefault("store_backend", "memory")
 	v.SetDefault("sqlite_path", "")
 }
@@ -186,6 +196,9 @@ func validateServerConfig(cfg ServerConfig) error {
 	if strings.TrimSpace(cfg.JWTSecret) == "" {
 		return errors.New("jwt_secret is required")
 	}
+	if _, err := NormalizeContentPath(cfg.ContentPath); err != nil {
+		return err
+	}
 	if strings.TrimSpace(cfg.AgentBootstrapToken) == "" {
 		return errors.New("agent_bootstrap_token is required")
 	}
@@ -199,6 +212,25 @@ func validateServerConfig(cfg ServerConfig) error {
 		return fmt.Errorf("unsupported store_backend %q", cfg.StoreBackend)
 	}
 	return nil
+}
+
+func NormalizeContentPath(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "/" {
+		return "", nil
+	}
+	if !strings.HasPrefix(trimmed, "/") {
+		return "", errors.New("content_path must start with /")
+	}
+
+	cleaned := stdpath.Clean(trimmed)
+	if cleaned == "." || cleaned == "/" {
+		return "", nil
+	}
+	if !strings.HasPrefix(cleaned, "/") {
+		return "", errors.New("content_path must start with /")
+	}
+	return cleaned, nil
 }
 
 func validateAgentConfig(cfg AgentConfig) error {

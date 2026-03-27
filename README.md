@@ -130,6 +130,7 @@ go run ./cmd/agent
 `server.yaml` 示例中的新增配置项：
 
 ```yaml
+content_path: ""
 store_backend: "memory"
 sqlite_path: ""
 ```
@@ -151,10 +152,18 @@ npm run dev
 
 默认访问：
 
-- API: [http://localhost:8080](http://localhost:8080)
+- API: 同域部署时默认走 `/api`；本地开发若前端与后端分开运行，可通过 `VITE_API_BASE_URL=http://localhost:8080` 指定后端地址
 - Web UI: [http://localhost:5173](http://localhost:5173)
 
 如果先执行 `npm run build`，服务端会自动尝试从 `web/dist` 提供静态页面。
+
+如果需要把前后端统一挂在子路径下，例如 `/bridge-plane/`，请为 Control Plane 配置：
+
+```bash
+BRIDGEPLANE_SERVER_CONTENT_PATH=/bridge-plane
+```
+
+此时浏览器访问地址、前端 API 请求地址，以及服务端静态资源入口都会一起切换到 `/bridge-plane` 前缀。
 
 ## API 概览
 
@@ -267,6 +276,47 @@ SQLite 持久化说明：
 - `Access Address`：基于 `AdvertiseAddr:<localPort>` 生成的建议访问地址
 
 如果未配置 `BRIDGEPLANE_AGENT_ADVERTISE_ADDR`，控制台不会猜测服务器地址，而是提示访问地址未配置。
+
+## Nginx 子路径部署
+
+当 Nginx 统一转发前端和后端，并且必须使用固定前缀时，可以把 BridgePlane 部署在 `/bridge-plane/` 下。
+
+服务端示例：
+
+```bash
+BRIDGEPLANE_SERVER_ADDR=:8080
+BRIDGEPLANE_SERVER_CONTENT_PATH=/bridge-plane
+BRIDGEPLANE_WEB_DIR=/app/web/dist
+```
+
+Agent 示例：
+
+```bash
+BRIDGEPLANE_CONTROL_PLANE_URL=https://example.com/bridge-plane
+BRIDGEPLANE_AGENT_BOOTSTRAP_TOKEN=agent-bootstrap-token
+go run ./cmd/agent
+```
+
+Nginx 示例：
+
+```nginx
+location = /bridge-plane {
+    return 301 /bridge-plane/;
+}
+
+location /bridge-plane/ {
+    proxy_pass http://bridgeplane:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+说明：
+
+- 这里的 `proxy_pass` 不能带尾部 `/`，否则 Nginx 会把 `/bridge-plane/` 前缀剥掉
+- 前端构建产物会使用相对静态资源路径，因此可直接在 `/bridge-plane/` 下加载
+- 如果不配置 `BRIDGEPLANE_SERVER_CONTENT_PATH`，系统仍按根路径 `/` 部署
 
 ## Docker Compose
 

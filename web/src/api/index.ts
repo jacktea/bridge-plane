@@ -1,4 +1,5 @@
-const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
+const configuredApiBase = import.meta.env.VITE_API_BASE_URL?.trim();
+const apiBase = configuredApiBase ? configuredApiBase.replace(/\/+$/, "") : resolveApiBase();
 
 export async function api<T>(path: string, method = "GET", body?: unknown, token?: string): Promise<T> {
   const response = await fetch(`${apiBase}${path}`, {
@@ -15,4 +16,13 @@ export async function api<T>(path: string, method = "GET", body?: unknown, token
     throw new Error(data.error || `HTTP ${response.status}`);
   }
   return data as T;
+}
+
+function resolveApiBase() {
+  const pathname = window.location.pathname || "/";
+  const normalized = pathname.replace(/\/index\.html$/, "").replace(/\/+$/, "");
+  if (normalized === "") {
+    return "";
+  }
+  return normalized;
 }
