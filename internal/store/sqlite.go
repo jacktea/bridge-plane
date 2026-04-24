@@ -42,6 +42,9 @@ func OpenSQLiteStore(path string) (*SQLiteStore, error) {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
 
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+
 	store := &SQLiteStore{db: db}
 	if err := store.initialize(); err != nil {
 		_ = db.Close()
