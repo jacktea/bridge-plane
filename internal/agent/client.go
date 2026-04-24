@@ -4,17 +4,22 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jacktea/bridge-plane/internal/store"
 )
 
+var ErrUnauthorized = errors.New("request failed: unauthorized")
+
 type APIClient struct {
 	baseURL string
 	client  *http.Client
+	mu      sync.RWMutex
 	token   string
 }
 
@@ -25,6 +30,18 @@ func NewAPIClient(baseURL string) *APIClient {
 			Timeout: 15 * time.Second,
 		},
 	}
+}
+
+func (c *APIClient) GetToken() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.token
+}
+
+func (c *APIClient) SetToken(token string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.token = token
 }
 
 func (c *APIClient) Register(ctx context.Context, req RegisterRequest, bootstrapToken string) (store.Agent, string, error) {
@@ -54,7 +71,7 @@ func (c *APIClient) Register(ctx context.Context, req RegisterRequest, bootstrap
 	if err := c.doJSON(httpReq, &resp); err != nil {
 		return store.Agent{}, "", err
 	}
-	c.token = resp.Token
+	c.SetToken(resp.Token)
 	return resp.Agent, resp.Token, nil
 }
 
@@ -64,7 +81,7 @@ func (c *APIClient) Heartbeat(ctx context.Context) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "Bearer "+c.GetToken())
 	return c.doJSON(req, nil)
 }
 
@@ -74,7 +91,7 @@ func (c *APIClient) Offline(ctx context.Context) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "Bearer "+c.GetToken())
 	return c.doJSON(req, nil)
 }
 
@@ -84,7 +101,7 @@ func (c *APIClient) Poll(ctx context.Context) (*store.AgentTask, error) {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "Bearer "+c.GetToken())
 	var resp struct {
 		Task  *store.AgentTask `json:"task"`
 		Error string           `json:"error"`
@@ -105,7 +122,7 @@ func (c *APIClient) Report(ctx context.Context, taskID string, report TaskReport
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "Bearer "+c.GetToken())
 	return c.doJSON(req, nil)
 }
 
@@ -115,6 +132,10 @@ func (c *APIClient) doJSON(req *http.Request, out any) error {
 		return err
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusUnauthorized {
+		return ErrUnauthorized
+	}
 
 	if resp.StatusCode >= 400 {
 		var failure struct {
@@ -132,3 +153,4 @@ func (c *APIClient) doJSON(req *http.Request, out any) error {
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+

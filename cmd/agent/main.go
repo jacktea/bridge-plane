@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -42,31 +43,50 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	unauthorizedCh := make(chan struct{}, 1)
 	var agentID string
-	if err := retry.Do(ctx, 10, 2*time.Second, func() error {
-		agent, _, err := client.Register(ctx, agentservice.RegisterRequest{
-			ID:            cfg.ID,
-			Name:          cfg.Name,
-			Version:       cfg.Version,
-			AdvertiseAddr: cfg.AdvertiseAddr,
-			BindAddr:      cfg.BindAddr,
-			Labels: map[string]string{
-				"mode": "edge",
-			},
-		}, cfg.BootstrapToken)
-		if err == nil {
-			agentID = agent.ID
-			log.Printf("registered agent %s", agentID)
+
+	for {
+		if err := retry.Do(ctx, 10, 2*time.Second, func() error {
+			agent, _, err := client.Register(ctx, agentservice.RegisterRequest{
+				ID:            cfg.ID,
+				Name:          cfg.Name,
+				Version:       cfg.Version,
+				AdvertiseAddr: cfg.AdvertiseAddr,
+				BindAddr:      cfg.BindAddr,
+				Labels: map[string]string{
+					"mode": "edge",
+				},
+			}, cfg.BootstrapToken)
+			if err == nil {
+				agentID = agent.ID
+				log.Printf("registered agent %s", agentID)
+			}
+			return err
+		}); err != nil {
+			if ctx.Err() != nil {
+				break
+			}
+			log.Fatalf("register agent: %v", err)
 		}
-		return err
-	}); err != nil {
-		log.Fatalf("register agent: %v", err)
+
+		workerCtx, workerCancel := context.WithCancel(ctx)
+		go runHeartbeat(workerCtx, client, cfg.HeartbeatInterval, log, unauthorizedCh)
+		go runPoller(workerCtx, client, runtime, cfg.PollInterval, log, unauthorizedCh)
+
+		select {
+		case <-ctx.Done():
+			workerCancel()
+			goto shutdown
+		case <-unauthorizedCh:
+			log.Printf("authentication expired for agent %s, re-registering...", agentID)
+			workerCancel()
+			time.Sleep(1 * time.Second)
+			continue
+		}
 	}
 
-	go runHeartbeat(ctx, client, cfg.HeartbeatInterval, log)
-	go runPoller(ctx, client, runtime, cfg.PollInterval, log)
-
-	<-ctx.Done()
+shutdown:
 	runtime.StopAll()
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer shutdownCancel()
@@ -76,7 +96,7 @@ func main() {
 	log.Printf("agent %s shutting down", agentID)
 }
 
-func runHeartbeat(ctx context.Context, client *agentservice.APIClient, interval time.Duration, log *logger.Logger) {
+func runHeartbeat(ctx context.Context, client *agentservice.APIClient, interval time.Duration, log *logger.Logger, unauthorizedCh chan<- struct{}) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -86,12 +106,19 @@ func runHeartbeat(ctx context.Context, client *agentservice.APIClient, interval 
 		case <-ticker.C:
 			if err := client.Heartbeat(ctx); err != nil {
 				log.Printf("heartbeat failed: %v", err)
+				if errors.Is(err, agentservice.ErrUnauthorized) {
+					select {
+					case unauthorizedCh <- struct{}{}:
+					default:
+					}
+					return
+				}
 			}
 		}
 	}
 }
 
-func runPoller(ctx context.Context, client *agentservice.APIClient, runtime *tunnel.RuntimeManager, interval time.Duration, log *logger.Logger) {
+func runPoller(ctx context.Context, client *agentservice.APIClient, runtime *tunnel.RuntimeManager, interval time.Duration, log *logger.Logger, unauthorizedCh chan<- struct{}) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -102,6 +129,13 @@ func runPoller(ctx context.Context, client *agentservice.APIClient, runtime *tun
 			task, err := client.Poll(ctx)
 			if err != nil {
 				log.Printf("poll failed: %v", err)
+				if errors.Is(err, agentservice.ErrUnauthorized) {
+					select {
+					case unauthorizedCh <- struct{}{}:
+					default:
+					}
+					return
+				}
 				continue
 			}
 			if task == nil {
@@ -138,6 +172,7 @@ func runPoller(ctx context.Context, client *agentservice.APIClient, runtime *tun
 		}
 	}
 }
+
 
 func resolveAgentID(configuredID, agentName string) string {
 	configuredID = strings.TrimSpace(configuredID)
